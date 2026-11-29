@@ -2,9 +2,12 @@
 Functions AMUSE.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-11-27
+Updated: 2026-11-29
 """
 
+from pathlib import Path
+
+from amuse.io import write_set_to_file
 from amuse.units import units
 from amuse.units.quantities import ScalarQuantity
 
@@ -27,7 +30,8 @@ def evolve_gravity(
     particles,  # TODO get rid of? Figure out how to return particles from gravity
     duration: ScalarQuantity = 100 | units.hour,
     n_frames: int = 100,
-    detect_collision: bool = False
+    detect_collision: bool = False,
+    save_dir: Path = None
 ):
     """
     Evolve gravity only.
@@ -43,6 +47,9 @@ def evolve_gravity(
     Returns:
         particle_set_list: list of particle sets at each frame
     """
+    if save_dir is not None:
+        save_dir.mkdir(parents=True, exist_ok=True)
+
     if detect_collision:
         collision_detection = gravity.stopping_conditions.collision_detection
         collision_detection.enable()
@@ -50,8 +57,12 @@ def evolve_gravity(
     particle_set_list = []
     simulation_time = 0 | units.hour
     dt = duration / n_frames
-    while simulation_time < duration:
-        simulation_time += dt
+    while simulation_time < duration:  # TODO switch to for-loop with tqdm
+        print(
+            # f'Current simulation time: '
+            f'{simulation_time.in_(units.day)} ',
+            flush=True, end=''
+        )
         gravity.evolve_model(simulation_time)
         channels['from_gravity'].copy()
 
@@ -79,8 +90,17 @@ def evolve_gravity(
         # else:
         #     print(f'WARNING: collision detector did not trigger in {EVOLVE_DURATION}')
 
-        # Plotting
-        particle_set_list.append(particles.savepoint(simulation_time))
+        # Saving to file and to list
+        this_particle_set = particles.savepoint(simulation_time)
+        particle_set_list.append(this_particle_set)
+        if save_dir is not None:
+            write_set_to_file(
+                this_particle_set,
+                save_dir / f'particles_{str(simulation_time).replace(' ', '_')}'
+            )
+
+        simulation_time += dt
 
     gravity.stop()
+    print('done!')
     return particle_set_list

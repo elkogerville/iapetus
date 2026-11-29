@@ -2,7 +2,7 @@
 The single file you need to run to make all outputs.
 
 Authors: Qiushi Chris Tian, Audrey Whitmer
-Updated: 2026-11-27
+Updated: 2026-11-29
 """
 
 from pathlib import Path
@@ -65,7 +65,7 @@ if __name__ == '__main__':
     add_particles_centered_on(system, 'iapetus', debris_disk)
 
     # Create n-body
-    gravity, gravity_channels = make_ph4(system, n_workers=32)
+    gravity, gravity_channels = make_ph4(system, n_workers=63)
     channels = {**gravity_channels}
 
     # Create bridge
@@ -73,22 +73,23 @@ if __name__ == '__main__':
 
     print_green('\n----- Evolving -----')
     start_time = time.perf_counter()
-    with spinner():
-        particle_set_list = evolve_gravity(
-            gravity, gravity_channels,
-            particles=system, detect_collision=False,
-            duration=10 | units.yr,
-            n_frames=100
-        )
+    # with spinner():
+    particle_set_list = evolve_gravity(
+        gravity, gravity_channels,
+        particles=system, detect_collision=False,
+        duration=10 | units.yr,
+        n_frames=1000,
+        save_dir=SAVE_DIR / '10k_10yr_45deg_1000f'
+    )
     print(
         f'Evolved ph4 in wall time: '
         f'{(time.perf_counter() - start_time) / 60:.1f} min'
     )
 
     print_green('\n----- Visualization -----')
-    movie_save_path = SAVE_DIR / '10k_10yr_45deg.mp4'
+    movie_save_path = SAVE_DIR / '10k_10yr_45deg_1000f.mp4'
     animate_3d(
         particle_set_list,
         get_particle(system, 'iapetus').radius.value_in(units.km)
     ).save(movie_save_path)
-    print(movie_save_path)
+    print(f'Movie saved to: {movie_save_path}')

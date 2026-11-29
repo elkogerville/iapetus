@@ -2,7 +2,7 @@
 Simulating Iapetus with AMUSE.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-11-27
+Updated: 2026-11-29
 """
 
 from matplotlib import patches
@@ -97,7 +97,7 @@ def get_artists_3d(particle_set, ax):
     
     text_artist = ax.text(
         0, 0, 0,
-        f'{particle_set.get_timestamp().value_in(units.hour):.0f} hr',
+        f'{particle_set.get_timestamp().value_in(units.day):.0f} d',
         # transform=ax.transAxes
     )
 

@@ -2,12 +2,13 @@
 Helper functions.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-11-27
+Updated: 2026-11-29
 """
 
 import contextlib
 import io
 import itertools
+from pathlib import Path
 import sys
 import threading
 import time
@@ -15,12 +16,10 @@ from typing import Callable
 
 import numpy as np
 
-from amuse.units.quantities import ScalarQuantity
-from amuse.units import units, constants, nbody_system
 from amuse.datamodel import Particle, Particles
-from amuse.ext.solarsystem import new_solar_system
-from amuse.ext.orbital_elements import rel_posvel_arrays_from_orbital_elements
-from amuse.community.huayno.interface import Huayno
+from amuse.io import read_set_from_file
+from amuse.units.quantities import ScalarQuantity
+from amuse.units import units
 
 
 # See `amuse.ext.solarsystem.get_sun_and_planets`
@@ -96,6 +95,28 @@ def get_index_from_name(particles: Particles, name: str) -> int:
     elif len(where) > 1:
         raise ValueError(f"Multiple particles found with name '{name}'.")
     return where[0]
+
+
+def get_particles_from_dir(path: Path | str) -> list[Particles]:
+    """
+    Read files in a directory as particle sets and return a sorted list.
+    
+    Parameters
+    ----------
+    path : Path or str
+        Path to the directory containing the particle files.
+    
+    Returns
+    -------
+    list[Particles]
+        Sorted list of particle sets.
+    """
+    if not isinstance(path, Path):
+        path = Path(path)
+    particle_set_list = []
+    for filename in sorted(path.iterdir()):
+        particle_set_list.append(read_set_from_file(filename))
+    return particle_set_list
 
 
 def get_particle(particles: Particles, name: str) -> Particle:
