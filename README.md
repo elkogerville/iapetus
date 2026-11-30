@@ -41,7 +41,7 @@ Updated: 2026-11-29
 
 ## How to run our code?
 
-The only script you need to run is `main.py`. It will do everything, including running the simulation and making plots and movies. The plots and movies are saved under `outputs/`. See the [Code Content](#code-content) section for more details.
+The only script you need to run is `main.py`. It will do everything, including running the simulation and making plots and movies. The plots and movies are saved under `output/`. See the [Code Content](#code-content) section for more details.
 
 The best way to run our code is to do it on a STRW computer system with the environment module `AMUSE/2026.6.0`. This makes sure you have the same versions of all the packages as we do. See below for instructions.
 

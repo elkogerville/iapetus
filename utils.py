@@ -21,6 +21,8 @@ from amuse.io import read_set_from_file
 from amuse.units.quantities import ScalarQuantity
 from amuse.units import units
 
+from deps import pbar
+
 
 # See `amuse.ext.solarsystem.get_sun_and_planets`
 AMUSE_ZERO_JD: ScalarQuantity = 2457099.500000000 | units.day
@@ -97,7 +99,10 @@ def get_index_from_name(particles: Particles, name: str) -> int:
     return where[0]
 
 
-def get_particles_from_dir(path: Path | str) -> list[Particles]:
+def get_particles_from_dir(
+    path: Path | str,
+    n: int | NoneType = None
+) -> list[Particles]:
     """
     Read files in a directory as particle sets and return a sorted list.
     
@@ -113,8 +118,12 @@ def get_particles_from_dir(path: Path | str) -> list[Particles]:
     """
     if not isinstance(path, Path):
         path = Path(path)
+    sorted_paths = sorted(path.iterdir())
+    print(f'Reading particle set files from: {path}')
+    if n is not None:
+        sorted_paths = sorted_paths[: n]
     particle_set_list = []
-    for filename in sorted(path.iterdir()):
+    for filename in pbar(sorted_paths):
         particle_set_list.append(read_set_from_file(filename))
     return particle_set_list
 

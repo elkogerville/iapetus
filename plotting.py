@@ -5,15 +5,20 @@ Authors: Qiushi Chris Tian
 Updated: 2026-11-29
 """
 
+from pathlib import Path
+
+from celluloid import Camera
 from matplotlib import patches
 from matplotlib.animation import ArtistAnimation
 import matplotlib.pyplot as plt
 import numpy as np
 
+from amuse.datamodel import Particles
 from amuse.plot import scatter, UnitlessArgs
 from amuse.units import units
 
-from utils import get_index_from_name
+from deps import get_subplot_mosaic, pbar
+from utils import get_index_from_name, spinner
 
 
 def animate(particlesets, times, figsize=(5, 5), interval=50):
@@ -35,10 +40,7 @@ def animate_3d(particle_set_list, radius, figsize=(5, 5), interval=50):
     y = radius * np.outer(np.sin(u), np.sin(v))
     z = radius * np.outer(np.ones_like(u), np.cos(v))
 
-    iapetus_artist = ax.plot_wireframe(
-        x, y, z,
-        colors='navy', alpha=0.2
-    )
+    iapetus_artist = ax.plot_wireframe(x, y, z, colors='navy', alpha=0.2)
 
     l = []
     for p in particle_set_list:
@@ -106,6 +108,135 @@ def get_artists_3d(particle_set, ax):
     ax.set_zlabel(f'z {UnitlessArgs.z_label()}')
 
     return [disk_artist, text_artist]
+
+
+def get_tripane_fig_ax(figsize=(9, 3), layout='constrained'):
+    subplot_mosaic = get_subplot_mosaic()
+    fig, ax_dict = subplot_mosaic(
+        [['sun', 'saturn', 'iapetus']],
+        per_subplot_kw={'iapetus': {'projection': '3d'}},
+        figsize=figsize,
+        layout=layout
+    )
+    return fig, ax_dict
+
+
+def tripane_celluloid(
+    particle_set_list: list[Particles],
+    save_path: Path | str = None,
+    skip: int = 1,
+    interval=200, repeat_delay=0, repeat=True,
+    **save_kwargs
+):
+    """
+    writer=None, fps=None, dpi=None, codec=None,
+             bitrate=None, extra_args=None, metadata=None, extra_anim=None,
+             savefig_kwargs=None, *, progress_callback=None
+    """
+    fig, ax_dict = get_tripane_fig_ax()
+    camera = Camera(fig)
+    for p in pbar(particle_set_list[::skip]):
+        tripane_frame(p, ax_dict)
+        camera.snap()
+    animation = camera.animate(
+        interval=interval,
+        repeat_delay=repeat_delay,
+        repeat=repeat
+    )
+    if save_path:
+        with spinner(f'Saving animation to: {save_path}'):
+            animation.save(save_path, **save_kwargs)
+    else:
+        return animation
+
+
+def tripane_frame(
+    particle_set: Particles,
+    ax_dict: dict[str, Axes] | NoneType = None,
+    disk_bins: int = 40
+):
+    if ax_dict is None:
+        _, ax_dict = get_tripane_fig_ax()
+
+    i_iapetus = get_index_from_name(particle_set, 'iapetus')
+
+    sun = particle_set[get_index_from_name(particle_set, 'sun')]
+    saturn = particle_set[get_index_from_name(particle_set, 'saturn')]
+    iapetus = particle_set[i_iapetus]
+    debris_disk = particle_set[i_iapetus :]
+    
+    ########### Sun-centered ###########
+    ax_dict['sun'].scatter(0, 0, s=300, c='orange', marker='*', linewidth=0)
+    ax_dict['sun'].scatter(
+        (saturn.x - sun.x).value_in(units.au),
+        (saturn.y - sun.y).value_in(units.au),
+        s=150, c='brown', marker='D', linewidth=0
+    )
+    ax_dict['sun'].set_xlabel(r'$x$ [au]')
+    ax_dict['sun'].set_ylabel(r'$y$ [au]')
+    ax_dict['sun'].set_xlim(-11, 11)
+    ax_dict['sun'].set_ylim(-11, 11)
+
+    ########### Saturn-centered ###########
+    ax_dict['saturn'].scatter(0, 0, s=150, c='brown', marker='D', linewidth=0)
+    ax_dict['saturn'].scatter(
+        (iapetus.x - saturn.x).value_in(units.km),
+        (iapetus.y - saturn.y).value_in(units.km),
+        s=250, c='navy', marker='o', alpha=0.5, linewidth=0
+    )
+    ax_dict['saturn'].set_xlabel(r'$x$ [km]')
+    ax_dict['saturn'].set_ylabel(r'$y$ [km]')
+    ax_dict['saturn'].set_xlim(-3.8e6, 3.8e6)
+    ax_dict['saturn'].set_ylim(-3.8e6, 3.8e6)
+    ax_dict['saturn'].text(
+        0.5, 1.1,
+        f'{particle_set.get_timestamp().value_in(units.day):.1f} d',
+        transform=ax_dict['saturn'].transAxes, fontsize=14
+    )
+
+    ########### Iapetus and debris disk in 3D ###########
+    # Iapetus wireframe calculation
+    u = np.linspace(0, 2 * np.pi, 30)
+    v = np.linspace(0, np.pi, 20)
+    x = iapetus.radius.value_in(units.km) * np.outer(np.cos(u), np.sin(v))
+    y = iapetus.radius.value_in(units.km) * np.outer(np.sin(u), np.sin(v))
+    z = iapetus.radius.value_in(units.km) * np.outer(np.ones_like(u), np.cos(v))
+
+    # Disk density plotting
+    # Relative debris positions (km)
+    dx = (debris_disk.x - iapetus.x).value_in(units.km)
+    dy = (debris_disk.y - iapetus.y).value_in(units.km)
+    dz = (debris_disk.z - iapetus.z).value_in(units.km)
+
+    # Calculate 3D particle density
+    positions = np.column_stack((dx, dy, dz))
+    H, edges = np.histogramdd(positions, bins=disk_bins)
+
+    # Find the voxel containing each particle
+    indices = [
+        np.clip(np.digitize(positions[:, i], edges[i]) - 1, 0, H.shape[i] - 1)
+        for i in range(3)
+    ]
+    density = H[indices[0], indices[1], indices[2]]
+
+    # Convert density to alpha
+    alpha = 0.05 + 0.95 * density / density.max()
+
+    # Create RGBA colours
+    colors = np.zeros((len(dx), 4))
+    colors[:, :3] = [0.5, 0.5, 0.0]  # Olive
+    colors[:, 3] = alpha
+
+    ax_dict['iapetus'].plot_wireframe(x, y, z, colors='navy', alpha=0.2)
+    ax_dict['iapetus'].scatter(dx, dy, dz, c=colors, s=1, marker='.')
+    ax_dict['iapetus'].set_xlabel(r'$x$ [km]')
+    ax_dict['iapetus'].set_ylabel(r'$y$ [km]')
+    ax_dict['iapetus'].set_zlabel(r'$z$ [km]')
+    ax_dict['iapetus'].set_xlim(-2500, 2500)
+    ax_dict['iapetus'].set_ylim(-1800, 1800)
+    ax_dict['iapetus'].set_zlim(-1800, 1800)
+    ax_dict['iapetus'].set_aspect('equal')
+
 
 ##############################################################################
 
