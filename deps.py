@@ -21,13 +21,13 @@ def get_subplot_mosaic():
     return matplotlib.pyplot.subplot_mosaic
 
 
-def pbar():
+def pbar(iterable):
     try:
         from tqdm import tqdm
-        return tqdm
+        return tqdm(iterable)
     except ImportError:
         warnings.warn(
-            'tqdm not found. Progress bar will not be displayed. ' \
+            'tqdm not found. Progress bar will not be displayed. '
             'Install tqdm with `pip install tqdm`.'
         )
-        return lambda x: x
+        return iterable

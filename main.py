@@ -2,14 +2,14 @@
 The single file you need to run to make all outputs.
 
 Authors: Qiushi Chris Tian, Audrey Whitmer
-Updated: 2026-11-29
+Updated: 2026-11-30
 """
 
 from pathlib import Path
 import sys
 import time
 
-import astropy
+# import astropy
 import numpy as np
 import matplotlib
 
@@ -24,11 +24,11 @@ from initialize import (
     make_ph4,
     make_system_anki
 )
-from plotting import animate_3d, get_artists_3d
+from plotting import tripane_celluloid, tripane_frame
 from utils import get_particle, print_cyan, print_green, spinner
 
 
-SAVE_DIR = Path('outputs/')
+SAVE_DIR = Path('output/')
 
 
 if __name__ == '__main__':
@@ -36,11 +36,15 @@ if __name__ == '__main__':
 
     print(f'Python {sys.version}')
     print(
-        f'AMUSE {amuse.__version__}, Astropy {astropy.__version__}, '
+        f'AMUSE {amuse.__version__}, '
+        # f'Astropy {astropy.__version__}, '
         f'Matplotlib {matplotlib.__version__}, Numpy {np.__version__}\n'
     )
 
-    print_cyan('Can the Equatorial Ridge on Iapetus Form from a Debris Disk?')
+    print_cyan(
+        "Iapetus's AMUSE Planetary Evolution and "
+        "Terrestrial Uniqueness Simulation (IAPETUS)"
+    )
     print('  by Ankita Dasgupta, Audrey Whitmer, and Qiushi Chris Tian')
 
     # print(
@@ -61,35 +65,40 @@ if __name__ == '__main__':
         sun_saturn_distance = 9.5 | units.au,
         saturn_iapetus_distance = 3.56e6 | units.km
     )
-    debris_disk = make_debris_disk(10000, np.pi / 4)
+    debris_disk = make_debris_disk(10000, 0)
     add_particles_centered_on(system, 'iapetus', debris_disk)
 
     # Create n-body
-    gravity, gravity_channels = make_ph4(system, n_workers=63)
+    gravity, gravity_channels = make_ph4(system, n_workers=23)
     channels = {**gravity_channels}
 
     # Create bridge
     # gravhydro = make_bridge(gravity, hydro)
 
     print_green('\n----- Evolving -----')
-    start_time = time.perf_counter()
-    # with spinner():
+    # start_time = time.perf_counter()
     particle_set_list = evolve_gravity(
         gravity, gravity_channels,
         particles=system, detect_collision=False,
-        duration=10 | units.yr,
-        n_frames=1000,
-        save_dir=SAVE_DIR / '10k_10yr_45deg_1000f'
+        duration=3 | units.yr,
+        n_frames=500,
+        save_dir=SAVE_DIR / '0deg_3yr_500f'
     )
-    print(
-        f'Evolved ph4 in wall time: '
-        f'{(time.perf_counter() - start_time) / 60:.1f} min'
-    )
+    # print(
+    #     f'Evolved ph4 in wall time: '
+    #     f'{(time.perf_counter() - start_time) / 60:.1f} min'
+    # )
 
     print_green('\n----- Visualization -----')
-    movie_save_path = SAVE_DIR / '10k_10yr_45deg_1000f.mp4'
-    animate_3d(
+    # movie_save_path = SAVE_DIR / '0deg_3yr_500f.mp4'
+    # animate_3d(
+    #     particle_set_list,
+    #     get_particle(system, 'iapetus').radius.value_in(units.km)
+    # ).save(movie_save_path)
+    tripane_celluloid(
         particle_set_list,
-        get_particle(system, 'iapetus').radius.value_in(units.km)
-    ).save(movie_save_path)
-    print(f'Movie saved to: {movie_save_path}')
+        SAVE_DIR / '0deg_3yr_500f.mp4',  # TODO reuse name from evolve_gravity and move all to top as constants
+        # skip=10,
+        fps=18
+    )
+    # print(f'Movie saved to: {movie_save_path}')

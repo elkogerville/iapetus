@@ -144,7 +144,7 @@ def tripane_celluloid(
         repeat=repeat
     )
     if save_path:
-        with spinner(f'Saving animation to: {save_path}'):
+        with spinner(f'Saving tripane animation to: {save_path}'):
             animation.save(save_path, **save_kwargs)
     else:
         return animation
