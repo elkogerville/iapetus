@@ -1,8 +1,10 @@
-# Can the Equatorial Ridge on Iapetus Form from a Debris Disk?
+# Iapetus's AMUSE Planetary Evolution and Terrestrial Uniqueness Simulation (IAPETUS)
+
+Can the Equatorial Ridge on Iapetus Form from a Debris Disk?
 
 Authors: Ankita Dasgupta, Audrey Whitmer, Qiushi Chris Tian
 
-Updated: 2026-11-26
+Updated: 2026-11-29
 
 ## Content & Navigation
 1. [Project Approach / Grading Rubric](#notes-on-project-approach)
