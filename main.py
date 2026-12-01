@@ -42,7 +42,7 @@ if __name__ == '__main__':
     )
 
     print_cyan(
-        "Iapetus's AMUSE Planetary Evolution and "
+        "Iapetus AMUSE Planetary Evolution and "
         "Terrestrial Uniqueness Simulation (IAPETUS)"
     )
     print('  by Ankita Dasgupta, Audrey Whitmer, and Qiushi Chris Tian')
@@ -55,34 +55,34 @@ if __name__ == '__main__':
 
     print_green('\n----- Initialization -----')
 
-    # with spinner('Creating solar system'):
-    system = make_system_anki(
-        #Masses of the 3 main gravitational bodies
-        sun_mass = 1 | units.MSun,
-        saturn_mass = 5.683e26 | units.kg,
-        iapetus_mass = 1.81e21 | units.kg,
-        #Approximate orbital distances. For simplicity, we start with circular orbits
-        sun_saturn_distance = 9.5 | units.au,
-        saturn_iapetus_distance = 3.56e6 | units.km
-    )
-    debris_disk = make_debris_disk(10000, 0)
-    add_particles_centered_on(system, 'iapetus', debris_disk)
+    with spinner('Creating Iapetus system'):
+        system = make_system_anki(
+            sun_mass = 1 | units.MSun,
+            saturn_mass = 5.683e26 | units.kg,
+            iapetus_mass = 1.81e21 | units.kg,
+            sun_saturn_distance = 9.5 | units.au,
+            saturn_iapetus_distance = 3.56e6 | units.km
+        )
+        debris_disk = make_debris_disk(10000, 0)
+        add_particles_centered_on(system, 'iapetus', debris_disk)
 
-    # Create n-body
-    gravity, gravity_channels = make_ph4(system, n_workers=23)
-    channels = {**gravity_channels}
+    with spinner('Initializing codes'):
+        # Create n-body
+        gravity, gravity_channels = make_ph4(system, n_workers=24)
+        channels = {**gravity_channels}
 
-    # Create bridge
-    # gravhydro = make_bridge(gravity, hydro)
+        # Create bridge
+        # gravhydro = make_bridge(gravity, hydro)
 
     print_green('\n----- Evolving -----')
+
     # start_time = time.perf_counter()
     particle_set_list = evolve_gravity(
         gravity, gravity_channels,
         particles=system, detect_collision=False,
         duration=3 | units.yr,
         n_frames=500,
-        save_dir=SAVE_DIR / '0deg_3yr_500f'
+        save_dir=SAVE_DIR / 'vdesk_0deg_3yr_500f'
     )
     # print(
     #     f'Evolved ph4 in wall time: '
@@ -90,15 +90,17 @@ if __name__ == '__main__':
     # )
 
     print_green('\n----- Visualization -----')
+
     # movie_save_path = SAVE_DIR / '0deg_3yr_500f.mp4'
     # animate_3d(
     #     particle_set_list,
     #     get_particle(system, 'iapetus').radius.value_in(units.km)
     # ).save(movie_save_path)
+    # print(f'Movie saved to: {movie_save_path}')
+
     tripane_celluloid(
         particle_set_list,
-        SAVE_DIR / '0deg_3yr_500f.mp4',  # TODO reuse name from evolve_gravity and move all to top as constants
+        SAVE_DIR / 'vdesk_0deg_3yr_500f.mp4',  # TODO reuse name from evolve_gravity and move all to top as constants
         # skip=10,
         fps=18
     )
-    # print(f'Movie saved to: {movie_save_path}')

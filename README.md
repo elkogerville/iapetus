@@ -1,10 +1,10 @@
-# Iapetus's AMUSE Planetary Evolution and Terrestrial Uniqueness Simulation (IAPETUS)
+# Iapetus AMUSE Planetary Evolution and Terrestrial Uniqueness Simulation (IAPETUS)
 
 Can the Equatorial Ridge on Iapetus Form from a Debris Disk?
 
 Authors: Ankita Dasgupta, Audrey Whitmer, Qiushi Chris Tian
 
-Updated: 2026-11-29
+Updated: 2026-12-01
 
 ## Content & Navigation
 1. [Project Approach / Grading Rubric](#notes-on-project-approach)
@@ -57,7 +57,7 @@ Then, you can simply run our code by typing in
 python main.py
 ```
 
-You might want to make sure you are in a desirable working directory before you run `main.py`, because it will create an `output/` folder in your current working directory.
+<!-- You might want to make sure you are in a desirable working directory before you run `main.py`, because it will create an `output/` folder in your current working directory. -->
 
 You can learn more about environment modules on [this page on the STRW Documentation Wiki](https://local.strw.leidenuniv.nl/docs/doku.php%3Fid=linux:environment_modules.html).
 
@@ -78,6 +78,8 @@ numpy==2.5.4
 - `evolution.py`: Functions to evolve the system in the simulation.
 - `plotting.py`: Functions to make plots and movies.
 - `utils.py`: Helper functions.
+
+The rationale behind this way of structuring our code is as follows: In `main.py`, we write high-level actions that matches the outline of our methodology, e.g. use ph4 to simulate the solar system, Huayno the debris disk, and a bridge between the two. In the other files, we write low-level details, e.g. in `initialize.py`, we set up the debris disk with a given number of particles at a given inclination; in `evolution.py`, we write collision handling.
 
 ## FAQ
 
