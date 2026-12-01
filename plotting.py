@@ -176,6 +176,7 @@ def tripane_frame(
     ax_dict['sun'].set_ylabel(r'$y$ [au]')
     ax_dict['sun'].set_xlim(-11, 11)
     ax_dict['sun'].set_ylim(-11, 11)
+    ax_dict['sun'].set_aspect('equal')
 
     ########### Saturn-centered ###########
     ax_dict['saturn'].scatter(0, 0, s=150, c='brown', marker='D', linewidth=0)
@@ -186,8 +187,9 @@ def tripane_frame(
     )
     ax_dict['saturn'].set_xlabel(r'$x$ [km]')
     ax_dict['saturn'].set_ylabel(r'$y$ [km]')
-    ax_dict['saturn'].set_xlim(-3.8e6, 3.8e6)
-    ax_dict['saturn'].set_ylim(-3.8e6, 3.8e6)
+    ax_dict['saturn'].set_xlim(-4e6, 4e6)
+    ax_dict['saturn'].set_ylim(-4e6, 4e6)
+    ax_dict['saturn'].set_aspect('equal')
     ax_dict['saturn'].text(
         0.5, 1.1,
         f'{particle_set.get_timestamp().value_in(units.day):.1f} d',
@@ -232,9 +234,9 @@ def tripane_frame(
     ax_dict['iapetus'].set_xlabel(r'$x$ [km]')
     ax_dict['iapetus'].set_ylabel(r'$y$ [km]')
     ax_dict['iapetus'].set_zlabel(r'$z$ [km]')
-    ax_dict['iapetus'].set_xlim(-2500, 2500)
-    ax_dict['iapetus'].set_ylim(-1800, 1800)
-    ax_dict['iapetus'].set_zlim(-1800, 1800)
+    # ax_dict['iapetus'].set_xlim(-2500, 2500)  ### TODO
+    # ax_dict['iapetus'].set_ylim(-1800, 1800)
+    # ax_dict['iapetus'].set_zlim(-1800, 1800)
     ax_dict['iapetus'].set_aspect('equal')
 
 

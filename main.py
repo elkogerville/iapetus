@@ -14,21 +14,35 @@ import numpy as np
 import matplotlib
 
 import amuse
+from amuse.community.ph4 import Ph4
+from amuse.support.exceptions import CodeException
 from amuse.units import units
 
 from evolution import evolve_gravity
-from initialize import (
+from initialization import (
+    add_particles_centered_on,
     make_bridge,
     make_debris_disk,
-    add_particles_centered_on,
-    make_ph4,
+    make_solver_and_channel,
     make_system_anki
 )
 from plotting import tripane_celluloid, tripane_frame
-from utils import get_particle, print_cyan, print_green, spinner
+from utils import (
+    get_index_from_name,
+    get_particle,
+    print_cyan,
+    print_green,
+    spinner
+)
 
 
 SAVE_DIR = Path('output/')
+
+N_DEBRIS = 3000
+INCLINATION = 45
+DURATION = 20/365 | units.yr
+N_FRAMES = 20
+SAVE_NAME = f'pp-bridge_{INCLINATION}deg_{DURATION.number}yr_{N_FRAMES}f'
 
 
 if __name__ == '__main__':
@@ -63,26 +77,41 @@ if __name__ == '__main__':
             sun_saturn_distance = 9.5 | units.au,
             saturn_iapetus_distance = 3.56e6 | units.km
         )
-        debris_disk = make_debris_disk(10000, 0)
+        debris_disk = make_debris_disk(
+            N_DEBRIS,
+            inclination=np.deg2rad(INCLINATION)
+        )
         add_particles_centered_on(system, 'iapetus', debris_disk)
 
-    with spinner('Initializing codes'):
-        # Create n-body
-        gravity, gravity_channels = make_ph4(system, n_workers=24)
-        channels = {**gravity_channels}
+    iapetus_index = get_index_from_name(system, 'iapetus')
 
-        # Create bridge
-        # gravhydro = make_bridge(gravity, hydro)
+    with spinner('Initializing solar system solver'):
+        solar_solver, channels = make_solver_and_channel(
+            Ph4, system[: iapetus_index],
+            channel_name='solar', n_workers=24
+        )
+
+    with spinner('Initializing Iapetian system solver'):
+        iapetian_solver = make_solver_and_channel(
+            Ph4, system[iapetus_index :],
+            channel_dict=channels, channel_name='iapetian', n_workers=24
+        )
+
+    with spinner('Initializing bridge'):
+        bridged_gravity = make_bridge(solar_solver, iapetian_solver)
 
     print_green('\n----- Evolving -----')
 
     # start_time = time.perf_counter()
     particle_set_list = evolve_gravity(
-        gravity, gravity_channels,
-        particles=system, detect_collision=False,
-        duration=3 | units.yr,
-        n_frames=500,
-        save_dir=SAVE_DIR / 'vdesk_0deg_3yr_500f'
+        bridged_gravity,
+        system,
+        (channels['solar_to_particles'], channels['iapetian_to_particles']),
+        (channels['particles_to_iapetian'], channels['particles_to_solar']),
+        duration=DURATION,
+        n_frames=N_FRAMES,
+        detect_collision=False,
+        save_dir=SAVE_DIR / SAVE_NAME
     )
     # print(
     #     f'Evolved ph4 in wall time: '
@@ -100,7 +129,14 @@ if __name__ == '__main__':
 
     tripane_celluloid(
         particle_set_list,
-        SAVE_DIR / 'vdesk_0deg_3yr_500f.mp4',  # TODO reuse name from evolve_gravity and move all to top as constants
+        (SAVE_DIR / SAVE_NAME).with_suffix('.mp4'),
         # skip=10,
         fps=18
     )
+
+    try:
+        bridged_gravity.stop()
+    except CodeException:
+        print('AMUSE code threw an exception. Waiting for 5 seconds before retrying...')
+        time.sleep(5)
+        bridged_gravity.stop()

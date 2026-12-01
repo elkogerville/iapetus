@@ -65,19 +65,26 @@ You can learn more about environment modules on [this page on the STRW Documenta
 
 If you run our code on other machines like your own computer, you might find this list of package versions useful:
 ```
-python==3.14.10
 amuse==2026.6.0
 astropy==8.0.2
+celluloid
 matplotlib==3.11.2
 numpy==2.5.4
+python==3.14.10
+```
+
+Optionally, our code also uses the following packages. The code can still run without them, but, e.g., there will be no progress bars<!-- and plotting will fall back to the default style -->.
+```
+tqdm
 ```
 
 ## Code Content
 - `main.py`: The script that runs everything.
-- `initialize.py`: Functions to make the simulated system and set initial conditions.
+- `initialization.py`: Functions to make the simulated system and set initial conditions.
 - `evolution.py`: Functions to evolve the system in the simulation.
 - `plotting.py`: Functions to make plots and movies.
 - `utils.py`: Helper functions.
+- `deps.py`: Handle version-specefic and optional dependencies.
 
 The rationale behind this way of structuring our code is as follows: In `main.py`, we write high-level actions that matches the outline of our methodology, e.g. use ph4 to simulate the solar system, Huayno the debris disk, and a bridge between the two. In the other files, we write low-level details, e.g. in `initialize.py`, we set up the debris disk with a given number of particles at a given inclination; in `evolution.py`, we write collision handling.
 

@@ -11,11 +11,17 @@ import warnings
 
 import numpy as np
 
+from amuse.couple.bridge import Bridge
+from amuse.datamodel import Particles, ParticleInformationChannel
 from amuse.io import write_set_to_file
 from amuse.units import units
 from amuse.units.quantities import ScalarQuantity
 
 from deps import pbar
+
+
+CHANNEL_OR_TUPLE_TYPE = \
+    ParticleInformationChannel | tuple[ParticleInformationChannel]
 
 
 def evolve_to(time_days, particles):
@@ -32,8 +38,10 @@ def evolve_to(time_days, particles):
 
 def evolve_gravity(
     gravity,
-    channels,
-    particles,  # TODO get rid of? Figure out how to return particles from gravity
+    particles: Particles,  # TODO get rid of? Figure out how to return
+                           # particles from gravity
+    gravity_to_particles_channels: CHANNEL_OR_TUPLE_TYPE,
+    particles_to_gravity_channels: CHANNEL_OR_TUPLE_TYPE | None = None,
     duration: ScalarQuantity = 100 | units.hour,
     n_frames: int = 100,
     detect_collision: bool = False,
@@ -49,7 +57,10 @@ def evolve_gravity(
     
     Args:
         gravity: gravity object
-        channels: channels object
+        gravity_to_particles_channels: channels to update particle set with 
+            information from gravity
+        particles_to_gravity_channels: channels to update gravity with 
+            information from the particle set
         particles: particles object
         duration: duration of evolution
         n_frames: number of frames
@@ -72,7 +83,15 @@ def evolve_gravity(
                     'Aborted.'
                 )
         save_dir.mkdir(parents=True, exist_ok=True)
+    
+    if not isinstance(gravity_to_particles_channels, (tuple, list)):
+        gravity_to_particles_channels = (gravity_to_particles_channels,)
+    
+    if particles_to_gravity_channels is not None:
+        if not isinstance(particles_to_gravity_channels, (tuple, list)):
+            particles_to_gravity_channels = (particles_to_gravity_channels,)
 
+    # TODO this won't work with bridge
     if detect_collision:
         collision_detection = gravity.stopping_conditions.collision_detection
         collision_detection.enable()
@@ -94,7 +113,8 @@ def evolve_gravity(
     try:
         for simulation_time in pbar(timesteps):
             gravity.evolve_model(simulation_time)
-            channels['from_gravity'].copy()
+            for c in gravity_to_particles_channels:
+                c.copy()
 
             if detect_collision and collision_detection.is_set():
                 # print(f'Time is {simulation_time}')
@@ -120,12 +140,15 @@ def evolve_gravity(
             # else:
             #     print(f'WARNING: collision detector did not trigger in {EVOLVE_DURATION}')
 
+            for c in particles_to_gravity_channels:
+                c.copy()
+
             # Saving to file and to list
-            this_particle_set = particles.savepoint(simulation_time)
+            this_particle_set = particles.savepoint(gravity.model_time)  # was simulation_time
             particle_set_list.append(this_particle_set)
             if save_dir is not None:
                 filename = 'particles_'
-                filename += f'{simulation_time.value_in(filename_unit):.0f}'
+                filename += f'{gravity.model_time.value_in(filename_unit):.0f}'  # was simulation_time
                 filename += f'{filename_unit_str}'
                 write_set_to_file(this_particle_set, save_dir / filename)
 
@@ -139,10 +162,18 @@ def evolve_gravity(
             "printed after the program exits.",
             stacklevel=2
         )
-        # Assuming no need to stop gravity because it would err, 
+        # Assuming no need to stop ph4 because it would err, 
         # saying the code is already handling a message.
         # KeyboardInterrupt is potentially caught upstream as well?
+        # But not for a bridge! Bridge needs to be stopped
         return particle_set_list
+
+    # TODO below didn't work. got `Exception when calling function 
+    # 'cleanup_code', of code 'ph4Interface', exception was 'You've tried to 
+    # send a message to a code that is already handling a message, this is 
+    # not correct'` again. Stopped in main.py
+    # finally:
+    #     gravity.stop() if isinstance(gravity, Bridge) else None
 
     gravity.stop()
     return particle_set_list

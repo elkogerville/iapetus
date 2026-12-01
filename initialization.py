@@ -1,19 +1,17 @@
 """
 Initialize the AMUSE simulation.
 
-Authors: Qiushi Chris Tian, Audrey Whitmer
-Updated: 2026-11-27
+Authors: Ankita Dasgupta, Qiushi Chris Tian, Audrey Whitmer
+Updated: 2026-12-01
 """
 
-import contextlib
-import io
+from collections.abc import Callable
 
 import numpy as np
 
-from amuse.community.ph4 import Ph4
 from amuse.community.fi import Fi
-from amuse.couple import bridge
-from amuse.datamodel import Particles
+from amuse.couple.bridge import Bridge
+from amuse.datamodel import Particles, ParticleInformationChannel
 from amuse.ic.solar_system_moons import get_moons_for_planet
 from amuse.units.quantities import ScalarQuantity
 from amuse.units import units, constants, nbody_system
@@ -58,7 +56,6 @@ def make_system(jd: ScalarQuantity = 2457099.5 | units.day) -> Particles:
 
     # Get all moons for Saturn
     with spinner('Adding Iapetus'):
-        # with contextlib.redirect_stdout(io.StringIO()):
         saturn_moons = get_moons_for_planet(
             system[system.name == 'Saturn'][0],
             delta_JD=get_delta_jd(jd)
@@ -249,58 +246,92 @@ def add_particles_centered_on(
     casefold_and_replace_bytes(added_to)
 
 
-def make_ph4(
+def make_solver_and_channel(
+    code: Callable,
     particles: Particles,
-    # conv_1: ScalarQuantity = 5.683e26 | units.kg,
-    # conv_2: ScalarQuantity = 3.56e6 | units.km,
-    n_workers: int = 8
-) -> tuple[Ph4, dict[str, Any]]:
+    channel_dict: dict | None = None,
+    channel_name: str | None = None,
+    conv_1: ScalarQuantity | None = None,
+    conv_2: ScalarQuantity | None = None,
+    n_workers: int = 8,
+    **kwargs
+) -> tuple[object, dict[str, ParticleInformationChannel]] | object:
     """
-    Make a Ph4 gravitational solver.
+    Make and get a solver and its channels to and from the particle set.
 
     Args
     ----
+    code : Callable
+        The solver class object, e.g. `~amuse.community.ph4.Ph4`.
     particles : :class:`~amuse.datamodel.particles.Particles`
         The particles to add to the gravitational solver.
-    conv_1 : ScalarQuantity, optional, default=5.683e26 | units.kg
-        The first conversion factor.
-    conv_2 : ScalarQuantity, optional, default=3.56e6 | units.km
+    channel_dict : dict[str, str] | None, optional, default=None
+        The dictionary to which channels are added. If None, make a new one.
+    channel_name : str, optional, default=None
+        The name used as the channel dictionary's key.
+        If None, use `code.__name__`.
+    conv_1 : ScalarQuantity, optional, default=None
+        The first conversion factor. If None, use `particles.mass.sum()`.
+    conv_2 : ScalarQuantity, optional, default=None
         The second conversion factor.
+        If None, use `np.mean(particles.position.lengths())`.
     n_workers : int, optional, default=8
-        The number of workers to use for the gravitational solver.
+        The number of workers to use for the solver.
+    **kwargs
+        Additional keyword arguments to pass to the solver class constructor.
 
     Returns
     -------
-    gravity : Ph4
-        The Ph4 gravitational solver.
-    channels : dict[str, Any]
+    solver : object
+        The solver.
+    channels : dict[str, ParticleInformationChannel]
         A dictionary containing the channels to the gravitational solver.
     """
-    # Convert physical SI units into the dimensionless N-body units used
-    # internally by the integrator
-    converter = nbody_system.nbody_to_si(
-        particles.mass.sum(),
-        np.mean(particles.position.lengths())
-    )  # TODO conv_1, conv_2
+    def _add_channel(
+        channel_dict: dict,
+        key: str,
+        value: ParticleInformationChannel
+    ) -> None:
+        if key in channel_dict:
+            raise ValueError(f"Key '{key}' already exists.")
+        channel_dict[key] = value
 
-    gravity = Ph4(converter, number_of_workers=n_workers)
+    channel_created = False
+    if channel_dict is None:
+        channel_dict = {}
+        channel_created = True
+
+    if channel_name is None:
+        channel_name = code.__name__
+
+    if conv_1 is None:
+        conv_1 = particles.total_mass()
+    if conv_2 is None:
+        # TODO verify, was np.mean(particles.position.lengths())
+        # Seems to cause trouble when particles are not centered
+        conv_2 = particles.total_radius()
+
+    converter = nbody_system.nbody_to_si(conv_1, conv_2)
+
+    solver = code(converter, number_of_workers=n_workers, **kwargs)
 
     # Accuracy/timestep control for Ph4
     # Timestep of 0.01 is a dimensionless integrator parameter
     # gravity.parameters.timestep_parameter = 0.01
 
     # copied the particles into the gravitational solver
-    gravity.particles.add_particles(particles)
+    solver.particles.add_particles(particles)
 
-    channels = {}
-    channels['to_gravity'] = particles.new_channel_to(gravity.particles)
-    channels['from_gravity'] = gravity.particles.new_channel_to(particles)
+    _add_channel(
+        channel_dict, f'particles_to_{channel_name}',
+        particles.new_channel_to(solver.particles)
+    )
+    _add_channel(
+        channel_dict, f'{channel_name}_to_particles',
+        solver.particles.new_channel_to(particles)
+    )
 
-    return gravity, channels
-
-
-def make_huayno():
-    raise NotImplementedError
+    return (solver, channel_dict) if channel_created else solver
 
 
 def make_fi(particles, n_gas=500, conv_1=5.683e26 | units.kg, conv_2=3.56e6 | units.km):
@@ -326,7 +357,7 @@ def make_bridge(code_1, code_2):
     Returns:
         The bridge
     """
-    my_bridge = bridge.Bridge()
-    my_bridge.add_system(code_1, (code_2))
-    my_bridge.add_system(code_2, (code_1))
+    my_bridge = Bridge()
+    my_bridge.add_system(code_1, (code_2,))
+    my_bridge.add_system(code_2, (code_1,))
     return my_bridge
