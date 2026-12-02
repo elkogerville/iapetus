@@ -101,7 +101,7 @@ def get_index_from_name(particles: Particles, name: str) -> int:
 
 def get_particles_from_dir(
     path: Path | str,
-    n: int | NoneType = None
+    n: int | None = None
 ) -> list[Particles]:
     """
     Read files in a directory as particle sets and return a sorted list.

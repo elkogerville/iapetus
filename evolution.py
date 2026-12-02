@@ -2,12 +2,11 @@
 Running and evolving simulations.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-11-30
+Updated: 2026-12-02
 """
 
 from pathlib import Path
 import shutil
-import warnings
 
 import numpy as np
 
@@ -17,7 +16,7 @@ from amuse.io import write_set_to_file
 from amuse.units import units
 from amuse.units.quantities import ScalarQuantity
 
-from deps import pbar
+from deps import pbar, safe_warn
 
 
 CHANNEL_OR_TUPLE_TYPE = \
@@ -154,13 +153,12 @@ def evolve_gravity(
 
     except KeyboardInterrupt:
         print()
-        warnings.warn(
+        safe_warn(
             "\033[93m'evolve_gravity' is keyboard interrupted, "
             "returning incomplete particle set list. "
             "You might need to keyboard interrupt again to terminate."
             "\033[00m It's usually safe to disregard the ignored exception "
-            "printed after the program exits.",
-            stacklevel=2
+            "printed after the program exits."
         )
         # Assuming no need to stop ph4 because it would err, 
         # saying the code is already handling a message.

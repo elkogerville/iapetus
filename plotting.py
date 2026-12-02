@@ -2,7 +2,7 @@
 Simulating Iapetus with AMUSE.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-11-29
+Updated: 2026-12-02
 """
 
 from pathlib import Path
@@ -10,6 +10,7 @@ from pathlib import Path
 from celluloid import Camera
 from matplotlib import patches
 from matplotlib.animation import ArtistAnimation
+from matplotlib.axes import Axes
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -19,6 +20,17 @@ from amuse.units import units
 
 from deps import get_subplot_mosaic, pbar
 from utils import get_index_from_name, spinner
+
+
+__all__ = [  # TODO this doesn't solve ipython showing imported stuff when auto-complete
+    'animate',
+    'animate_3d',
+    'get_artists_2d',
+    'get_artists_3d',
+    'get_tripane_fig_ax',
+    'tripane_celluloid',
+    'tripane_frame'
+]
 
 
 def animate(particlesets, times, figsize=(5, 5), interval=50):
@@ -123,16 +135,39 @@ def get_tripane_fig_ax(figsize=(9, 3), layout='constrained'):
 
 def tripane_celluloid(
     particle_set_list: list[Particles],
-    save_path: Path | str = None,
+    save_path: Path | str | None = None,
     skip: int = 1,
-    interval=200, repeat_delay=0, repeat=True,
+    interval: int = 200,
+    repeat_delay: int = 0,
+    repeat: bool = True,
     **save_kwargs
-):
+) -> ArtistAnimation | None:
     """
-    writer=None, fps=None, dpi=None, codec=None,
-             bitrate=None, extra_args=None, metadata=None, extra_anim=None,
-             savefig_kwargs=None, *, progress_callback=None
+    Tripane animation with 'celluloid'. Either saved to file or returned. Calls
+    `tripane_frame` for each particle set to update the axes.
+
+    Args:
+        particle_set_list: A list of `Particles` objects.
+        save_path: The path to save the animation to. If `None`, the
+            `ArtistAnimation` object is returned.
+        skip: The number of particle sets to skip between frames.
+        interval: The interval between frames in milliseconds. Passed into
+            `matplotlib.animation.ArtistAnimation` through
+            `celluloid.Camera.animate`.
+        repeat_delay: The delay between repeats in milliseconds. Passed into
+            `matplotlib.animation.ArtistAnimation` through
+            `celluloid.Camera.animate`.
+        repeat: Whether to repeat the animation. Passed into
+            `matplotlib.animation.ArtistAnimation` through
+            `celluloid.Camera.animate`.
+        **save_kwargs: Additional keyword arguments to pass to
+            `matplotlib.animation.Animation.save`: `writer`, `fps`, `dpi`,
+            `codec`, `bitrate`, `extra_args`, `metadata`, `extra_anim`, and
+            `savefig_kwargs`. See https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.Animation.html#matplotlib.animation.Animation.save
     """
+    def _save_progress_callback(i, n):
+        raise NotImplementedError  # TODO
+
     fig, ax_dict = get_tripane_fig_ax()
     camera = Camera(fig)
     for p in pbar(particle_set_list[::skip]):
@@ -145,6 +180,7 @@ def tripane_celluloid(
     )
     if save_path:
         with spinner(f'Saving tripane animation to: {save_path}'):
+            # TODO progress_callback=_save_progress_callback
             animation.save(save_path, **save_kwargs)
     else:
         return animation
@@ -152,7 +188,7 @@ def tripane_celluloid(
 
 def tripane_frame(
     particle_set: Particles,
-    ax_dict: dict[str, Axes] | NoneType = None,
+    ax_dict: dict[str, Axes] | None = None,
     disk_bins: int = 40
 ):
     if ax_dict is None:
@@ -165,7 +201,7 @@ def tripane_frame(
     iapetus = particle_set[i_iapetus]
     debris_disk = particle_set[i_iapetus :]
     
-    ########### Sun-centered ###########
+    # ----- Sun-centered -----
     ax_dict['sun'].scatter(0, 0, s=300, c='orange', marker='*', linewidth=0)
     ax_dict['sun'].scatter(
         (saturn.x - sun.x).value_in(units.au),
@@ -178,7 +214,7 @@ def tripane_frame(
     ax_dict['sun'].set_ylim(-11, 11)
     ax_dict['sun'].set_aspect('equal')
 
-    ########### Saturn-centered ###########
+    # ----- Saturn-centered -----
     ax_dict['saturn'].scatter(0, 0, s=150, c='brown', marker='D', linewidth=0)
     ax_dict['saturn'].scatter(
         (iapetus.x - saturn.x).value_in(units.km),
@@ -196,7 +232,7 @@ def tripane_frame(
         transform=ax_dict['saturn'].transAxes, fontsize=14
     )
 
-    ########### Iapetus and debris disk in 3D ###########
+    # ----- Iapetus and debris disk in 3D -----
     # Iapetus wireframe calculation
     u = np.linspace(0, 2 * np.pi, 30)
     v = np.linspace(0, np.pi, 20)

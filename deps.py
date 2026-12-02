@@ -2,7 +2,7 @@
 Handle optional package dependencies and ensure compatible versions.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-12-01
+Updated: 2026-12-02
 """
 
 import sys
@@ -15,8 +15,11 @@ from packaging.version import Version
 def get_subplot_mosaic():
     mpl_version = Version(matplotlib.__version__)
     if mpl_version < Version('3.7.0'):
+        # TODO i want to skip trace in in get_subplot_mosaic() getting printed
+        # but `.with_traceback(e.__traceback__.tb_next)` doesnt work because
+        # created exception doesn't have `__traceback__` attribute. 
         raise ImportError(
-            'Matplotlib 3.7.0 or higher is required. '
+            'Matplotlib >= 3.7.0 is required for this to work properly. '
             f'You have Matplotlib {mpl_version}.'
         )
     return matplotlib.pyplot.subplot_mosaic
@@ -27,13 +30,10 @@ def pbar(iterable):
         from tqdm import tqdm
         return tqdm(iterable)
     except ImportError:
-        kwarg_dict = {'stacklevel': 3}
-        if sys.version_info >= (3, 12):
-            kwarg_dict = {'skip_file_prefixes': ('deps',)}
-        warnings.warn(
+        safe_warn(
             'tqdm not found. Progress bar will not be displayed. '
             'Install tqdm with `pip install tqdm` or `conda install tqdm`.',
-            **kwarg_dict
+            skip_file_prefixes=('deps',)
         )
         return iterable
 
@@ -49,10 +49,11 @@ def safe_warn(
 
     Args:
         message: The warning message.
-        stacklevel: The stack level to use. One level higher than the
-            'stacklevel' is always fed, even if Python >= 3.12, to mimic the
-            behavior of calling warnings.warn() directly in a downstream
-            function.
+        stacklevel: The stack level desired as if you're calling
+            `warnings.warn` directly. Under the hood, the actual stack level
+            passed into `warnings.warn` is in fact `stacklevel + 1`. This
+            ensures `safe_warn` behaves exactly the same as `warnings.warn`.
+            Stack level is always fed, even if Python >= 3.12.
         skip_file_prefixes: A tuple of file prefixes to skip. If
             Python >= 3.12, `skip_file_prefixes` always includes 'deps', even
             if not explicitly provided. Has no effect if Python < 3.12.
