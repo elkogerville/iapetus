@@ -17,6 +17,7 @@ from amuse.units import units
 from amuse.units.quantities import ScalarQuantity
 
 from deps import pbar, safe_warn
+from utils import handle_exist_mkdir
 
 
 CHANNEL_OR_TUPLE_TYPE = \
@@ -44,7 +45,8 @@ def evolve_gravity(
     duration: ScalarQuantity = 100 | units.hour,
     n_frames: int = 100,
     detect_collision: bool = False,
-    save_dir: Path = None
+    save_dir: Path | str = None,
+    nonstop: bool = False
 ):
     """
     Evolve gravity for a certain duration, with `n_frames` diagnostic
@@ -64,25 +66,12 @@ def evolve_gravity(
         duration: duration of evolution
         n_frames: number of frames
         detect_collision: whether to detect collision
+        save_dir: directory to save particle sets
+        nonstop: CAUTION! if True, workers are not stopped after finishing
     
     Returns:
         particle_set_list: list of particle sets at each frame
     """
-    if save_dir is not None:
-        # Clean up save_dir if it exists
-        if save_dir.exists():
-            if input(
-                f"Particle set saving directory '{save_dir}' exists. "
-                'Remove? [y/*] '
-            ).casefold().startswith('y'):
-                shutil.rmtree(save_dir)
-            else:
-                raise FileExistsError(
-                    f"Particle set saving directory '{save_dir}' exists. "
-                    'Aborted.'
-                )
-        save_dir.mkdir(parents=True, exist_ok=True)
-    
     if not isinstance(gravity_to_particles_channels, (tuple, list)):
         gravity_to_particles_channels = (gravity_to_particles_channels,)
     
@@ -154,11 +143,13 @@ def evolve_gravity(
     except KeyboardInterrupt:
         print()
         safe_warn(
-            "\033[93m'evolve_gravity' is keyboard interrupted, "
+            "\033[93mIMPORTANT: WORKERS MIGHT STILL BE RUNNING! CALL `<your-solver>.stop()` "
+            "'evolve_gravity' is keyboard interrupted, "
             "returning incomplete particle set list. "
-            "You might need to keyboard interrupt again to terminate."
+            "You might need to keyboard interrupt again because the script after the 'evolve_gravity' call might still be running."
             "\033[00m It's usually safe to disregard the ignored exception "
-            "printed after the program exits."
+            "printed after the program exits.",
+            skip_file_prefixes=('evolution',)
         )
         # Assuming no need to stop ph4 because it would err, 
         # saying the code is already handling a message.
@@ -173,5 +164,6 @@ def evolve_gravity(
     # finally:
     #     gravity.stop() if isinstance(gravity, Bridge) else None
 
-    gravity.stop()
+    if not nonstop:
+        gravity.stop()
     return particle_set_list

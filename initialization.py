@@ -9,13 +9,14 @@ from collections.abc import Callable
 
 import numpy as np
 
-from amuse.community.fi import Fi
+from amuse.community.interface.common import CommonCode
+from amuse.community.ph4 import Ph4
 from amuse.couple.bridge import Bridge
 from amuse.datamodel import Particles, ParticleInformationChannel
+from amuse.ext.solarsystem import solar_system_in_time
 from amuse.ic.solar_system_moons import get_moons_for_planet
 from amuse.units.quantities import ScalarQuantity
 from amuse.units import units, constants, nbody_system
-from amuse.ext.solarsystem import solar_system_in_time
 
 from utils import (
     casefold_and_replace_bytes,
@@ -23,6 +24,16 @@ from utils import (
     get_index_from_name,
     spinner
 )
+
+
+__all__ = [
+    'make_system',
+    'make_system_anki',
+    'make_debris_disk',
+    'add_particles_centered_on',
+    'make_solver_and_channel',
+    'make_bridge'
+]
 
 
 def make_system(jd: ScalarQuantity = 2457099.5 | units.day) -> Particles:
@@ -71,7 +82,7 @@ def make_system(jd: ScalarQuantity = 2457099.5 | units.day) -> Particles:
     return system
 
 
-def make_system_anki(
+def make_system_anki(  # TODO if not add_particles_centered_on then iapetus's pos and vel are all nans?
     sun_mass: ScalarQuantity = 1 | units.MSun,
     saturn_mass: ScalarQuantity = 5.683e26 | units.kg,
     iapetus_mass: ScalarQuantity = 1.81e21 | units.kg,
@@ -82,6 +93,7 @@ def make_system_anki(
     #CREATE SUN, SATURN AND IAPETUS
     a = Particles(3)
     a.name = ('sun', 'saturn', 'iapetus')
+    a.hostname = ('', 'sun', 'saturn')
     a.mass = (
         sun_mass.in_(units.kg),
         saturn_mass.in_(units.kg),
@@ -140,7 +152,8 @@ def make_debris_disk(
     inclination: float = 0.0,
     center_mass: ScalarQuantity = 1.81e21 | units.kg,
     total_disk_mass_ratio: float = 1e-12,
-    seed: int = 42
+    seed: int = 42,
+    test_particles: bool = True
 ) -> Particles:
     """
     Create a debris disk with optional inclination around a central body.
@@ -179,15 +192,18 @@ def make_debris_disk(
 
     # Circular orbital velocity at each radius
     v = (constants.G * center_mass / r).sqrt().in_(units.kms)
-
-    # Give particles very small gravitational masses. This is our numerical
-    # tracer approximation: the particles primarily respond to Iapetus's
-    # gravity instead of strongly perturbing each other.
-    # These are NOT the physical masses of the debris. We will eventually
-    # assign separate represented masses for the ridge-deposition calculation.
-    debris_disk_particle_set.mass = (
-        center_mass * total_disk_mass_ratio / N
-    ).in_(units.kg)
+    
+    if test_particles:
+        debris_disk_particle_set.mass = 0 | units.kg
+    else:
+        # Give particles very small gravitational masses. This is our numerical
+        # tracer approximation: the particles primarily respond to Iapetus's
+        # gravity instead of strongly perturbing each other.
+        # These are NOT the physical masses of the debris. We will eventually
+        # assign separate represented masses for the ridge-deposition calculation.
+        debris_disk_particle_set.mass = (
+            center_mass * total_disk_mass_ratio / N
+        ).in_(units.kg)
 
     # Their physical sizes are not yet included
     debris_disk_particle_set.radius = 0 | units.km
@@ -205,7 +221,7 @@ def make_debris_disk(
     # Rotate around the x-axis (for now)
     debris_disk_particle_set.rotate(inclination, 0.0, 0.0)
 
-    debris_disk_particle_set.move_to_center()
+    if not test_particles: debris_disk_particle_set.move_to_center()
     casefold_and_replace_bytes(debris_disk_particle_set)
 
     return debris_disk_particle_set
@@ -331,22 +347,10 @@ def make_solver_and_channel(
         solver.particles.new_channel_to(particles)
     )
 
-    return (solver, channel_dict) if channel_created else solver
+    return (solver, converter, channel_dict) if channel_created else (solver, converter)
 
 
-def make_fi(particles, n_gas=500, conv_1=5.683e26 | units.kg, conv_2=3.56e6 | units.km):
-    """Deprecated since we are not using hydro anymore"""
-    converter = nbody_system.nbody_to_si(conv_1, conv_2)
-    gas = new_plummer_gas_model(n_gas, converter)
-    hydro = Fi(converter)
-    hydro.particles.add_particles(gas)
-    channels = {}
-    channels['to_hydro'] = gas.new_channel_to(hydro.particles)
-    channels['from_hydro'] = hydro.particles.new_channel_to(gas)
-    return hydro, channels
-
-
-def make_bridge(code_1, code_2):
+def make_bridge(code_1: CommonCode, code_2: CommonCode):
     """
     Make a bridge between two codes.
 
@@ -357,6 +361,11 @@ def make_bridge(code_1, code_2):
     Returns:
         The bridge
     """
+    # ph4 doesn't respect bridge timestep unless force_sync (thanks, Erwan!)
+    for code in [code_1, code_2]:
+        if isinstance(code, Ph4):
+            code.parameters.force_sync = 1
+
     my_bridge = Bridge()
     my_bridge.add_system(code_1, (code_2,))
     my_bridge.add_system(code_2, (code_1,))

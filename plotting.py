@@ -14,12 +14,22 @@ from matplotlib.axes import Axes
 import matplotlib.pyplot as plt
 import numpy as np
 
-from amuse.datamodel import Particles
+from amuse.datamodel import (
+    Particle,
+    Particles,
+    ParticlesSubset,
+    AbstractParticleSet
+)
 from amuse.plot import scatter, UnitlessArgs
 from amuse.units import units
 
 from deps import get_subplot_mosaic, pbar
-from utils import get_index_from_name, spinner
+from utils import (
+    get_index_from_name,
+    get_orbiting_bodies,
+    get_particle,
+    spinner
+)
 
 
 __all__ = [  # TODO this doesn't solve ipython showing imported stuff when auto-complete
@@ -28,6 +38,10 @@ __all__ = [  # TODO this doesn't solve ipython showing imported stuff when auto-
     'get_artists_2d',
     'get_artists_3d',
     'get_tripane_fig_ax',
+    'plot_saturnian_system',
+    'plot_sun_and_planets',
+    'solar_saturnian_celluloid',
+    'solar_saturnian_frame',
     'tripane_celluloid',
     'tripane_frame'
 ]
@@ -131,6 +145,119 @@ def get_tripane_fig_ax(figsize=(9, 3), layout='constrained'):
         layout=layout
     )
     return fig, ax_dict
+
+
+def plot_saturnian_system(
+    particle_set: AbstractParticleSet,
+    ax: Axes,
+    center_on_saturn: bool = True
+) -> None:
+    saturn: Particle = get_particle(particle_set, 'saturn')
+    moons: ParticlesSubset = get_orbiting_bodies(particle_set, 'saturn')
+
+    if center_on_saturn:
+        saturn_x = 0
+        saturn_y = 0
+        moon_xs = (moons.x - saturn.x).value_in(units.km)
+        moon_ys = (moons.y - saturn.y).value_in(units.km)
+    else:
+        saturn_x = saturn.x.value_in(units.km)
+        saturn_y = saturn.y.value_in(units.km)
+        moon_xs = moons.x.value_in(units.km)
+        moon_ys = moons.y.value_in(units.km)
+
+    ax.scatter(saturn_x, saturn_y, s=100, c='brown', marker='D', linewidth=0)
+    ax.scatter(moon_xs, moon_ys, s=100, c='navy', marker='o', linewidth=0)
+    ax.set_xlabel(r'$x$ [km]')
+    ax.set_ylabel(r'$y$ [km]')
+
+
+def plot_sun_and_planets(
+    particle_set: AbstractParticleSet,
+    ax: Axes,
+    center_on_sun: bool = True
+) -> None:
+    sun: Particle = get_particle(particle_set, 'sun')
+    planets: ParticlesSubset = get_orbiting_bodies(particle_set, 'sun')
+
+    if center_on_sun:
+        sun_x = 0
+        sun_y = 0
+        planet_xs = (planets.x - sun.x).value_in(units.au)
+        planet_ys = (planets.y - sun.y).value_in(units.au)
+    else:
+        sun_x = sun.x.value_in(units.au)
+        sun_y = sun.y.value_in(units.au)
+        planet_xs = planets.x.value_in(units.au)
+        planet_ys = planets.y.value_in(units.au)
+
+    ax.scatter(sun_x, sun_y, s=300, c='orange', marker='*', linewidth=0)
+    ax.scatter(planet_xs, planet_ys, s=100, c='brown', marker='D', linewidth=0)
+    ax.set_xlabel(r'$x$ [au]')
+    ax.set_ylabel(r'$y$ [au]')
+
+
+def solar_saturnian_celluloid(
+    particle_set_list: list[Particles],
+    save_path: Path | str | None = None,
+    drift: bool = False,
+    skip: int = 1,
+    interval: int = 200,
+    repeat_delay: int = 0,
+    repeat: bool = True,
+    **save_kwargs
+) -> ArtistAnimation | None:
+    """
+    Solar-saturnian animation with 'celluloid'. Either saved to file or returned.
+    Calls `solar_saturnian_frame` for each particle set to update the axes.
+    """
+    fig, axs = plt.subplots(1, 2, figsize=(8.5, 4), layout='constrained')
+    # camera = Camera(fig)
+
+    # if drift:
+    #     # Fake plot just to get axis lims
+    #     _, fake_ax = plt.subplots()
+    #     start_set, end_set = particle_set_list[0], particle_set_list[-1]
+    #     diff = end_set.x - start_set.x
+    #     diff_norm = np.linalg.norm(diff.value_in(units.km))
+
+    for particle_set in pbar(
+        particle_set_list[::skip],
+        desc='Animating solar-saturnian system'
+    ):
+        solar_saturnian_frame(
+            particle_set, axs[0], axs[1], center_on_sun=not drift, center_on_saturn=not drift
+        )
+        # camera.snap()
+
+    return fig, axs
+    
+
+    animation = camera.animate(
+        interval=interval,
+        repeat_delay=repeat_delay,
+        repeat=repeat
+    )
+
+    if save_path is not None:
+        animation.save(save_path, **save_kwargs)
+        plt.close(fig)
+    else:
+        return camera
+
+
+def solar_saturnian_frame(
+    particle_set: Particles,
+    solar_ax: Axes,
+    saturnian_ax: Axes,
+    center_on_sun: bool = True,
+    center_on_saturn: bool = True
+) -> None:
+    """
+    Updates the axes for a single frame of the solar-saturnian animation.
+    """
+    plot_sun_and_planets(particle_set, solar_ax, center_on_sun=center_on_sun)
+    plot_saturnian_system(particle_set, saturnian_ax, center_on_saturn=center_on_saturn)
 
 
 def tripane_celluloid(

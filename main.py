@@ -2,7 +2,7 @@
 The single file you need to run to make all outputs.
 
 Authors: Qiushi Chris Tian, Audrey Whitmer
-Updated: 2026-11-30
+Updated: 2026-12-03
 """
 
 from pathlib import Path
@@ -14,6 +14,7 @@ import numpy as np
 import matplotlib
 
 import amuse
+from amuse.community.huayno import Huayno
 from amuse.community.ph4 import Ph4
 from amuse.support.exceptions import CodeException
 from amuse.units import units
@@ -30,6 +31,7 @@ from plotting import tripane_celluloid, tripane_frame
 from utils import (
     get_index_from_name,
     get_particle,
+    handle_exist_mkdir,
     print_cyan,
     print_green,
     spinner
@@ -38,36 +40,29 @@ from utils import (
 
 SAVE_DIR = Path('output/')
 
-N_DEBRIS = 3000
+N_DEBRIS = 2000
 INCLINATION = 45
-DURATION = 20/365 | units.yr
-N_FRAMES = 20
+DURATION = 2 | units.yr
+N_FRAMES = 150
 SAVE_NAME = f'pp-bridge_{INCLINATION}deg_{DURATION.number}yr_{N_FRAMES}f'
+SAVE_NAME = 'testparticle_ph4huayno_bridget4d_2k_2yr'
 
 
 if __name__ == '__main__':
-    SAVE_DIR.mkdir(exist_ok=True)
-
-    print(f'Python {sys.version}')
     print(
-        f'AMUSE {amuse.__version__}, '
+        f'Python {sys.version.split(' | ')[0]}, AMUSE {amuse.__version__}, '
         # f'Astropy {astropy.__version__}, '
-        f'Matplotlib {matplotlib.__version__}, Numpy {np.__version__}\n'
+        f'Matplotlib {matplotlib.__version__}, Numpy {np.__version__}',
+        end='\n\n'
     )
 
     print_cyan(
         "Iapetus AMUSE Planetary Evolution and "
         "Terrestrial Uniqueness Simulation (IAPETUS)"
     )
-    print('  by Ankita Dasgupta, Audrey Whitmer, and Qiushi Chris Tian')
+    print('  by Ankita Dasgupta, Audrey Whitmer, and Qiushi Chris Tian', end='\n\n')
 
-    # print(
-    #     "Note:\tIt's normal that the progress spinner will appear dead\n"
-    #     '\tfor a few minutes. It is still running.'
-    # )
-    # print()
-
-    print_green('\n----- Initialization -----')
+    print_green('----- Initialization -----')
 
     with spinner('Creating Iapetus system'):
         system = make_system_anki(
@@ -86,32 +81,50 @@ if __name__ == '__main__':
     iapetus_index = get_index_from_name(system, 'iapetus')
 
     with spinner('Initializing solar system solver'):
-        solar_solver, channels = make_solver_and_channel(
-            Ph4, system[: iapetus_index],
-            channel_name='solar', n_workers=24
+        solar_solver, solar_converter, channels = make_solver_and_channel(
+            Ph4,
+            system[: iapetus_index],
+            channel_name='solar',
+            n_workers=1
         )
 
     with spinner('Initializing Iapetian system solver'):
-        iapetian_solver = make_solver_and_channel(
-            Ph4, system[iapetus_index :],
-            channel_dict=channels, channel_name='iapetian', n_workers=24
+        iapetian_solver, iapetian_converter = make_solver_and_channel(
+            Huayno,
+            system[iapetus_index :],
+            channel_dict=channels,
+            channel_name='iapetian',
+            n_workers=24
         )
 
-    with spinner('Initializing bridge'):
-        bridged_gravity = make_bridge(solar_solver, iapetian_solver)
+    bridged_gravity = make_bridge(solar_solver, iapetian_solver)
+    bridged_gravity.timestep = 4 | units.day  ### TODO dev
+
+    # with spinner('Initializing (only) solver'):
+    #     solver, converter, channels = make_solver_and_channel(
+    #         Ph4, system, channel_name='gravity', n_workers=24
+    #     )
 
     print_green('\n----- Evolving -----')
+
+    save_dir = handle_exist_mkdir(
+        SAVE_DIR / SAVE_NAME,
+        'particle set saving dir',
+        remove_for_overwrite=True
+    )
 
     # start_time = time.perf_counter()
     particle_set_list = evolve_gravity(
         bridged_gravity,
         system,
         (channels['solar_to_particles'], channels['iapetian_to_particles']),
-        (channels['particles_to_iapetian'], channels['particles_to_solar']),
+        # channels['gravity_to_particles'],
+        [], # (channels['particles_to_iapetian'], channels['particles_to_solar']),
         duration=DURATION,
         n_frames=N_FRAMES,
         detect_collision=False,
-        save_dir=SAVE_DIR / SAVE_NAME
+        save_dir=save_dir,
+        # nonstop=True  ### TODO dev
     )
     # print(
     #     f'Evolved ph4 in wall time: '
@@ -120,23 +133,27 @@ if __name__ == '__main__':
 
     print_green('\n----- Visualization -----')
 
-    # movie_save_path = SAVE_DIR / '0deg_3yr_500f.mp4'
+    movie_path = handle_exist_mkdir(
+        save_dir.with_suffix('.mp4'),
+        'movie saving path'
+    )
+
     # animate_3d(
     #     particle_set_list,
     #     get_particle(system, 'iapetus').radius.value_in(units.km)
-    # ).save(movie_save_path)
-    # print(f'Movie saved to: {movie_save_path}')
+    # ).save(movie_path)
+    # print(f'Movie saved to: {movie_path}')
 
     tripane_celluloid(
         particle_set_list,
-        (SAVE_DIR / SAVE_NAME).with_suffix('.mp4'),
+        movie_path,
         # skip=10,
         fps=18
     )
 
-    try:
-        bridged_gravity.stop()
-    except CodeException:
-        print('AMUSE code threw an exception. Waiting for 5 seconds before retrying...')
-        time.sleep(5)
-        bridged_gravity.stop()
+    # try:
+    #     bridged_gravity.stop()
+    # except CodeException:
+    #     print('AMUSE code threw an exception. Waiting for 5 seconds before retrying...')
+    #     time.sleep(5)
+    #     bridged_gravity.stop()

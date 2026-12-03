@@ -12,6 +12,13 @@ import matplotlib
 from packaging.version import Version
 
 
+__all__ = [
+    'get_subplot_mosaic',
+    'pbar',
+    'safe_warn'
+]
+
+
 def get_subplot_mosaic():
     mpl_version = Version(matplotlib.__version__)
     if mpl_version < Version('3.7.0'):
@@ -25,10 +32,10 @@ def get_subplot_mosaic():
     return matplotlib.pyplot.subplot_mosaic
 
 
-def pbar(iterable):
+def pbar(iterable, *args, **kwargs):
     try:
         from tqdm import tqdm
-        return tqdm(iterable)
+        return tqdm(iterable, *args, **kwargs)
     except ImportError:
         safe_warn(
             'tqdm not found. Progress bar will not be displayed. '
@@ -52,8 +59,10 @@ def safe_warn(
         stacklevel: The stack level desired as if you're calling
             `warnings.warn` directly. Under the hood, the actual stack level
             passed into `warnings.warn` is in fact `stacklevel + 1`. This
-            ensures `safe_warn` behaves exactly the same as `warnings.warn`.
-            Stack level is always fed, even if Python >= 3.12.
+            ensures the stack level in `safe_warn` is equivalent to that in
+            `warnings.warn`. However, the default here is 2 (instead of 1
+            in `warnings.warn`), so the default behavior is different. Stack
+            level is always fed, even if Python >= 3.12.
         skip_file_prefixes: A tuple of file prefixes to skip. If
             Python >= 3.12, `skip_file_prefixes` always includes 'deps', even
             if not explicitly provided. Has no effect if Python < 3.12.
