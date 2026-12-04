@@ -2,7 +2,7 @@
 Simulating Iapetus with AMUSE.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-12-02
+Updated: 2026-12-04
 """
 
 from pathlib import Path
@@ -23,7 +23,7 @@ from amuse.datamodel import (
 from amuse.plot import scatter, UnitlessArgs
 from amuse.units import units
 
-from deps import get_subplot_mosaic, pbar
+from deps import get_subplot_mosaic, get_tqdm, pbar
 from utils import (
     get_index_from_name,
     get_orbiting_bodies,
@@ -230,7 +230,7 @@ def solar_saturnian_celluloid(
         )
         # camera.snap()
 
-    return fig, axs
+    return fig, axs  # TODO dev
     
 
     animation = camera.animate(
@@ -264,6 +264,7 @@ def tripane_celluloid(
     particle_set_list: list[Particles],
     save_path: Path | str | None = None,
     skip: int = 1,
+    set_lim_iapetus: bool = True,
     interval: int = 200,
     repeat_delay: int = 0,
     repeat: bool = True,
@@ -273,42 +274,98 @@ def tripane_celluloid(
     Tripane animation with 'celluloid'. Either saved to file or returned. Calls
     `tripane_frame` for each particle set to update the axes.
 
-    Args:
-        particle_set_list: A list of `Particles` objects.
-        save_path: The path to save the animation to. If `None`, the
-            `ArtistAnimation` object is returned.
-        skip: The number of particle sets to skip between frames.
-        interval: The interval between frames in milliseconds. Passed into
-            `matplotlib.animation.ArtistAnimation` through
-            `celluloid.Camera.animate`.
-        repeat_delay: The delay between repeats in milliseconds. Passed into
-            `matplotlib.animation.ArtistAnimation` through
-            `celluloid.Camera.animate`.
-        repeat: Whether to repeat the animation. Passed into
-            `matplotlib.animation.ArtistAnimation` through
-            `celluloid.Camera.animate`.
-        **save_kwargs: Additional keyword arguments to pass to
-            `matplotlib.animation.Animation.save`: `writer`, `fps`, `dpi`,
-            `codec`, `bitrate`, `extra_args`, `metadata`, `extra_anim`, and
-            `savefig_kwargs`. See https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.Animation.html#matplotlib.animation.Animation.save
+    Parameters
+    ----------
+    particle_set_list : A list of `Particles` objects.
+    save_path : Path or str, default=`None`
+        The path to save the animation to. If `None`, the
+        `ArtistAnimation` object is returned.
+    skip : int, default=1
+        The number of particle sets to skip between frames.
+    set_lim_iapetus : bool, default=True
+        Whether to set the x/y/z limits of the iapetus panel.
+    interval : int, default=200
+        The interval between frames in milliseconds. Passed into
+        `matplotlib.animation.ArtistAnimation` through
+        `celluloid.Camera.animate`.
+    repeat_delay : int, default=0
+        The delay between repeats in milliseconds. Passed into
+        `matplotlib.animation.ArtistAnimation` through
+        `celluloid.Camera.animate`.
+    repeat : bool, default=True
+        Whether to repeat the animation. Passed into
+        `matplotlib.animation.ArtistAnimation` through
+        `celluloid.Camera.animate`.
+    **save_kwargs
+        Additional keyword arguments to pass to
+        `matplotlib.animation.Animation.save`: `writer`, `fps`, `dpi`,
+        `codec`, `bitrate`, `extra_args`, `metadata`, `extra_anim`, and
+        `savefig_kwargs`. See https://matplotlib.org/stable/api/_as_gen/matplotlib.animation.Animation.html#matplotlib.animation.Animation.save
     """
-    def _save_progress_callback(i, n):
-        raise NotImplementedError  # TODO
+    tqdm = get_tqdm()
+    # TODO better total logic?
+    save_pbar = tqdm(total=len(particle_set_list[::skip])) if tqdm else None
+
+    # TODO would this work if I move it outside or even into deps.py?
+    def _save_progress_callback(current: int, total: int) -> None:
+        nonlocal save_pbar
+        done = current + 1
+        if tqdm:
+            save_pbar.update(done - save_pbar.n)
+        else:
+            percent = 100 * done / total if total else 100
+            end = '\n' if done >= total else ''
+            print(
+                f'\rSaving animation: {done}/{total} ({percent:.1f}%)',
+                end=end,
+                flush=True
+            )
 
     fig, ax_dict = get_tripane_fig_ax()
     camera = Camera(fig)
-    for p in pbar(particle_set_list[::skip]):
+
+    ax_dict['sun'].set_xlabel(r'$x$ [au]')
+    ax_dict['sun'].set_ylabel(r'$y$ [au]')
+    ax_dict['sun'].set_xlim(-11, 11)
+    ax_dict['sun'].set_ylim(-11, 11)
+    ax_dict['sun'].set_aspect('equal')
+
+    ax_dict['saturn'].set_xlabel(r'$x$ [km]')
+    ax_dict['saturn'].set_ylabel(r'$y$ [km]')
+    ax_dict['saturn'].set_xlim(-4e6, 4e6)
+    ax_dict['saturn'].set_ylim(-4e6, 4e6)
+    ax_dict['saturn'].set_aspect('equal')
+
+    ax_dict['iapetus'].set_xlabel(r'$x$ [km]')
+    ax_dict['iapetus'].set_ylabel(r'$y$ [km]')
+    ax_dict['iapetus'].set_zlabel(r'$z$ [km]')
+    if set_lim_iapetus:
+        ax_dict['iapetus'].set_xlim(-2500, 2500)  ### TODO
+        ax_dict['iapetus'].set_ylim(-1800, 1800)
+        ax_dict['iapetus'].set_zlim(-1800, 1800)
+    ax_dict['iapetus'].set_aspect('equal')
+
+    for p in particle_set_list[::skip]:
         tripane_frame(p, ax_dict)
         camera.snap()
+
     animation = camera.animate(
         interval=interval,
         repeat_delay=repeat_delay,
         repeat=repeat
     )
+
     if save_path:
-        with spinner(f'Saving tripane animation to: {save_path}'):
-            # TODO progress_callback=_save_progress_callback
-            animation.save(save_path, **save_kwargs)
+        try:  # TODO move try to include everything after save_pbar creation?
+            print(f'Saving animation to: {save_path}')
+            animation.save(
+                save_path,
+                progress_callback=_save_progress_callback,
+                **save_kwargs
+            )
+        finally:
+            if save_pbar is not None:
+                save_pbar.close()
     else:
         return animation
 
@@ -335,11 +392,6 @@ def tripane_frame(
         (saturn.y - sun.y).value_in(units.au),
         s=150, c='brown', marker='D', linewidth=0
     )
-    ax_dict['sun'].set_xlabel(r'$x$ [au]')
-    ax_dict['sun'].set_ylabel(r'$y$ [au]')
-    ax_dict['sun'].set_xlim(-11, 11)
-    ax_dict['sun'].set_ylim(-11, 11)
-    ax_dict['sun'].set_aspect('equal')
 
     # ----- Saturn-centered -----
     ax_dict['saturn'].scatter(0, 0, s=150, c='brown', marker='D', linewidth=0)
@@ -348,11 +400,6 @@ def tripane_frame(
         (iapetus.y - saturn.y).value_in(units.km),
         s=250, c='navy', marker='o', alpha=0.5, linewidth=0
     )
-    ax_dict['saturn'].set_xlabel(r'$x$ [km]')
-    ax_dict['saturn'].set_ylabel(r'$y$ [km]')
-    ax_dict['saturn'].set_xlim(-4e6, 4e6)
-    ax_dict['saturn'].set_ylim(-4e6, 4e6)
-    ax_dict['saturn'].set_aspect('equal')
     ax_dict['saturn'].text(
         0.5, 1.1,
         f'{particle_set.get_timestamp().value_in(units.day):.1f} d',
@@ -394,13 +441,6 @@ def tripane_frame(
 
     ax_dict['iapetus'].plot_wireframe(x, y, z, colors='navy', alpha=0.2)
     ax_dict['iapetus'].scatter(dx, dy, dz, c=colors, s=1, marker='.')
-    ax_dict['iapetus'].set_xlabel(r'$x$ [km]')
-    ax_dict['iapetus'].set_ylabel(r'$y$ [km]')
-    ax_dict['iapetus'].set_zlabel(r'$z$ [km]')
-    # ax_dict['iapetus'].set_xlim(-2500, 2500)  ### TODO
-    # ax_dict['iapetus'].set_ylim(-1800, 1800)
-    # ax_dict['iapetus'].set_zlim(-1800, 1800)
-    ax_dict['iapetus'].set_aspect('equal')
 
 
 ##############################################################################

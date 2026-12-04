@@ -32,6 +32,19 @@ def get_subplot_mosaic():
     return matplotlib.pyplot.subplot_mosaic
 
 
+def get_tqdm():
+    try:
+        from tqdm import tqdm
+        return tqdm
+    except ImportError:
+        safe_warn(
+            'tqdm not found; '
+            'install with `pip install tqdm` or `conda install tqdm`.',
+            skip_file_prefixes=('deps',)
+        )
+        return None
+
+
 def pbar(iterable, *args, **kwargs):
     try:
         from tqdm import tqdm

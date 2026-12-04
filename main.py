@@ -2,7 +2,7 @@
 The single file you need to run to make all outputs.
 
 Authors: Qiushi Chris Tian, Audrey Whitmer
-Updated: 2026-12-03
+Updated: 2026-12-04
 """
 
 from pathlib import Path
@@ -43,9 +43,11 @@ SAVE_DIR = Path('output/')
 N_DEBRIS = 2000
 INCLINATION = 45
 DURATION = 2 | units.yr
-N_FRAMES = 150
-SAVE_NAME = f'pp-bridge_{INCLINATION}deg_{DURATION.number}yr_{N_FRAMES}f'
-SAVE_NAME = 'testparticle_ph4huayno_bridget4d_2k_2yr'
+N_FRAMES = 100
+BRIDGE_TIMESTEP = 1 | units.hour
+TEST_PARTICLES = True
+# SAVE_NAME = f'pp-bridge_{INCLINATION}deg_{DURATION.number}yr_{N_FRAMES}f'
+SAVE_NAME = 'tstp_ph4huayno_2k_2yr_bt1h'
 
 
 if __name__ == '__main__':
@@ -62,7 +64,18 @@ if __name__ == '__main__':
     )
     print('  by Ankita Dasgupta, Audrey Whitmer, and Qiushi Chris Tian', end='\n\n')
 
-    print_green('----- Initialization -----')
+    print_green('----- Simulation Parameters -----')
+    print(f'Number of debris particles: {N_DEBRIS}')
+    print(f'Debris disk inclination: {INCLINATION} degrees')
+    print(f'Simulation duration: {DURATION}')
+    print(f'Number of frames: {N_FRAMES}')
+    print(f'Bridge timestep: {BRIDGE_TIMESTEP}')
+    if TEST_PARTICLES:
+        print("Particles: test particles without mass")
+    else:
+        print("Particles: real particles with mass")
+
+    print_green('\n----- Initialization -----')
 
     with spinner('Creating Iapetus system'):
         system = make_system_anki(
@@ -74,7 +87,8 @@ if __name__ == '__main__':
         )
         debris_disk = make_debris_disk(
             N_DEBRIS,
-            inclination=np.deg2rad(INCLINATION)
+            inclination=np.deg2rad(INCLINATION),
+            test_particles=TEST_PARTICLES
         )
         add_particles_centered_on(system, 'iapetus', debris_disk)
 
@@ -97,8 +111,7 @@ if __name__ == '__main__':
             n_workers=24
         )
 
-    bridged_gravity = make_bridge(solar_solver, iapetian_solver)
-    bridged_gravity.timestep = 4 | units.day  ### TODO dev
+    bridged_gravity = make_bridge(solar_solver, iapetian_solver, BRIDGE_TIMESTEP)
 
     # with spinner('Initializing (only) solver'):
     #     solver, converter, channels = make_solver_and_channel(
@@ -113,12 +126,12 @@ if __name__ == '__main__':
         remove_for_overwrite=True
     )
 
-    # start_time = time.perf_counter()
+    print(f'Saving particle set files to: {save_dir}')
+
     particle_set_list = evolve_gravity(
         bridged_gravity,
         system,
         (channels['solar_to_particles'], channels['iapetian_to_particles']),
-        # channels['gravity_to_particles'],
         [], # (channels['particles_to_iapetian'], channels['particles_to_solar']),
         duration=DURATION,
         n_frames=N_FRAMES,
@@ -126,9 +139,17 @@ if __name__ == '__main__':
         save_dir=save_dir,
         # nonstop=True  ### TODO dev
     )
-    # print(
-    #     f'Evolved ph4 in wall time: '
-    #     f'{(time.perf_counter() - start_time) / 60:.1f} min'
+
+    # particle_set_list = evolve_gravity(
+    #     solver,
+    #     system,
+    #     [channels['gravity_to_particles']],
+    #     [],
+    #     duration=DURATION,
+    #     n_frames=N_FRAMES,
+    #     detect_collision=False,
+    #     save_dir=save_dir,
+    #     # nonstop=True  ### TODO dev
     # )
 
     print_green('\n----- Visualization -----')
@@ -147,7 +168,6 @@ if __name__ == '__main__':
     tripane_celluloid(
         particle_set_list,
         movie_path,
-        # skip=10,
         fps=18
     )
 

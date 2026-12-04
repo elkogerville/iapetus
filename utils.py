@@ -2,13 +2,15 @@
 Helper functions.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-11-29
+Updated: 2026-12-04
 """
 
 import contextlib
 import io
 import itertools
+import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import threading
@@ -23,8 +25,9 @@ from amuse.datamodel import (
     Particles,
     ParticlesSubset
 )
+from amuse.ext.orbital_elements import get_orbital_elements_from_binary
 from amuse.io import read_set_from_file
-from amuse.units.quantities import ScalarQuantity
+from amuse.units.quantities import ScalarQuantity, VectorQuantity
 from amuse.units import units
 
 from deps import pbar
@@ -81,6 +84,14 @@ def get_delta_jd(abs_jd: ScalarQuantity):
     return abs_jd - AMUSE_ZERO_JD
 
 
+def get_hill_radius(
+) -> ...:
+    """
+    Return the Hill radius of a satellite orbiting a target.
+    """
+    ...
+
+
 def get_index_from_name(particles: Particles, name: str) -> int:
     """
     Get the index of a particle by name. The input name is casefolded. The
@@ -114,20 +125,116 @@ def get_index_from_name(particles: Particles, name: str) -> int:
     return where[0]
 
 
-def get_orbit():
-    """convinient wrapper for amuse.ext.orbital_elements.get_orbital_elements_from_binary(l[1][1:3], return_dict=True)"""
-    ...
+def get_orbit(
+    particles: Particles,
+    name: str,
+    return_dict: bool = True
+) -> dict[str, ScalarQuantity] | tuple[ScalarQuantity, ...]:
+    """
+    Return orbital parameters given a particle's name by calling
+    `amuse.ext.orbital_elements.get_orbital_elements_from_binary`. Uses
+    `hostname` attribute in the particle set, so it must be properly set. The
+    particle set's `name` and `hostname` attributes must be casefolded as well
+    and must not contain bytes — this function does **not** call
+    `casefold_and_replace_bytes`.
+
+    The keys in the returned dictionary (if `return_dict`) are 'mass_primary',
+    'mass_secondary', 'semi_major_axis', 'eccentricity', 'true_anomaly', 
+    'inclination', 'longitude_of_the_ascending_node', and
+    'argument_of_periapsis'.
+
+    Note that by default, this function returns a dictionary, as opposed to
+    a tuple, which is the default for
+    `amuse.ext.orbital_elements.get_orbital_elements_from_binary`.
+    
+    Parameters
+    ----------
+    particles : Particles
+        Particles to search in. Must be casefolded and must not
+        contain bytes.
+    name : str
+        Name to search for. Will be casefolded.
+    return_dict : bool, default=True
+        Whether to return a dictionary of orbital parameters instead of a
+        tuple.
+    
+    Returns
+    -------
+    dict or tuple
+        Dictionary or tuple of orbital parameters.
+    """
+    name = name.casefold()
+    this_particle_index = get_index_from_name(particles, name)
+    host_particle_index = get_index_from_name(
+        particles, particles[this_particle_index].hostname
+    )
+    return get_orbital_elements_from_binary(
+        particles[[host_particle_index, this_particle_index]],
+        return_dict=return_dict
+    )
+
+
+def get_orbits(
+    particle_sets: list[Particles] | str | Path | os.PathLike,
+    name: str,
+    return_dict: bool = True,
+    n: int | None = None
+) -> dict[str, VectorQuantity] | tuple[VectorQuantity, ...]:
+    """
+    Return a dictionary or tuple of orbital parameters as eight vector
+    quantities from a list of particle sets or a directory containing particle
+    set files.
+    
+    Note that by default, this function returns a dictionary, as opposed to
+    a tuple, which is the default for
+    `amuse.ext.orbital_elements.get_orbital_elements_from_binary`.
+
+    Parameters
+    ----------
+    particle_sets : list[Particles] or str or Path or os.PathLike
+        List of particle sets or path to directory containing particle set
+        files.
+    name : str
+        Name to search for. Will be casefolded.
+    return_dict : bool
+        Whether to return a dictionary of orbital parameters instead of a
+        tuple.
+    n : int or None
+        Number of particle files to read. If None, read all files.
+    
+    Returns
+    -------
+    dict or tuple
+        Dictionary or tuple of orbital parameters.
+    """
+    if isinstance(particle_sets, (str, Path, os.PathLike)):
+        particle_sets = get_particles_from_dir(particle_sets, n=n)
+    array = np.array([get_orbit(ps, name, False) for ps in particle_sets])
+    vqs = tuple(VectorQuantity.new_from_array(array[:, i],) for i in range(8))
+    if return_dict:
+        return {
+            'mass_primary': vqs[0],
+            'mass_secondary': vqs[1],
+            'semi_major_axis': vqs[2],
+            'eccentricity': vqs[3],
+            'true_anomaly': vqs[4],
+            'inclination': vqs[5],
+            'longitude_of_the_ascending_node': vqs[6],
+            'argument_of_periapsis': vqs[7]
+        }
+    else:
+        return vqs
 
 
 def get_orbiting_bodies(
-    particle_set: Particles,
+    particles: Particles,
     hostname: str
 ) -> ParticlesSubset:
     """
     Return a ParticlesSubset of objects whose hostname is 'hostname'.
 
     Args:
-        particle_set: Particles.
+        particles: Particles.
             Particles to search in. Must be casefolded and must not
             contain bytes.
         hostname: str.
@@ -137,11 +244,11 @@ def get_orbiting_bodies(
         ParticlesSubset: ParticlesSubset.
             Particles orbiting 'hostname'.
     """
-    return particle_set[particle_set.hostname == hostname.casefold()]
+    return particles[particles.hostname == hostname.casefold()]
 
 
 def get_particles_from_dir(
-    path: Path | str,
+    path: Path | str | os.PathLike,
     n: int | None = None
 ) -> list[Particles]:
     """
@@ -149,7 +256,7 @@ def get_particles_from_dir(
     
     Parameters
     ----------
-    path : Path or str
+    path : Path or str or os.PathLike
         Path to the directory containing the particle files.
     
     Returns
@@ -157,9 +264,15 @@ def get_particles_from_dir(
     list[Particles]
         Sorted list of particle sets.
     """
+    def _natural_sort_key(p):
+        return [
+            int(part) if part.isdigit() else part.lower()
+            for part in re.split(r'(\d+)', p.name)
+        ]
+
     if not isinstance(path, Path):
         path = Path(path)
-    sorted_paths = sorted(path.iterdir())
+    sorted_paths = sorted(path.iterdir(), key=_natural_sort_key)
     print(f'Reading particle set files from: {path}')
     if n is not None:
         sorted_paths = sorted_paths[: n]
@@ -194,9 +307,18 @@ def get_particle(particles: Particles, name: str) -> Particle:
     return particles[get_index_from_name(particles, name)]
 
 
+def get_roche_limit(
+) -> ...:
+    ...
+
+
 def get_time_jd(delta_jd: ScalarQuantity):
     """Alias for utils.get_abs_jd()."""
     return get_abs_jd(delta_jd)
+
+
+def get_vzlk_cycle():
+    ...
 
 
 def handle_exist_mkdir(

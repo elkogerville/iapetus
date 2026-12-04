@@ -95,6 +95,7 @@ def evolve_gravity(
     if delta_t < 2 | units.day:
         filename_unit = units.hour
         filename_unit_str = 'h'
+    max_len = len(str(int(timesteps[-1].value_in(filename_unit) + 1)))
 
     particle_set_list = []
     
@@ -135,8 +136,9 @@ def evolve_gravity(
             this_particle_set = particles.savepoint(gravity.model_time)  # was simulation_time
             particle_set_list.append(this_particle_set)
             if save_dir is not None:
+                this_filename_time = gravity.model_time.value_in(filename_unit)
                 filename = 'particles_'
-                filename += f'{gravity.model_time.value_in(filename_unit):.0f}'  # was simulation_time
+                filename += f'{this_filename_time:.0f}'.rjust(max_len, '0')  # was simulation_time
                 filename += f'{filename_unit_str}'
                 write_set_to_file(this_particle_set, save_dir / filename)
 

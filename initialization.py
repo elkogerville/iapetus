@@ -350,7 +350,11 @@ def make_solver_and_channel(
     return (solver, converter, channel_dict) if channel_created else (solver, converter)
 
 
-def make_bridge(code_1: CommonCode, code_2: CommonCode):
+def make_bridge(
+    code_1: CommonCode,
+    code_2: CommonCode,
+    timestep: ScalarQuantity | None = None
+):
     """
     Make a bridge between two codes.
 
@@ -364,9 +368,13 @@ def make_bridge(code_1: CommonCode, code_2: CommonCode):
     # ph4 doesn't respect bridge timestep unless force_sync (thanks, Erwan!)
     for code in [code_1, code_2]:
         if isinstance(code, Ph4):
-            code.parameters.force_sync = 1
+            code.parameters.force_sync = 1  
 
     my_bridge = Bridge()
     my_bridge.add_system(code_1, (code_2,))
     my_bridge.add_system(code_2, (code_1,))
+
+    if timestep is not None:
+        my_bridge.timestep = timestep
+
     return my_bridge
