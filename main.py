@@ -41,11 +41,12 @@ from utils import (
 SAVE_DIR = Path('output/')
 
 N_DEBRIS = 1000
-INCLINATION = 0
+INCLINATION = 45
 DURATION = 50 | units.yr
 N_FRAMES = 100
 BRIDGE_TIMESTEP = 5 | units.day
 TEST_PARTICLES = True
+GPU = True
 
 SAVE_NAME = f'{'tstp' if TEST_PARTICLES else 'mass'}' \
     '_ph4ph4' \
@@ -53,7 +54,8 @@ SAVE_NAME = f'{'tstp' if TEST_PARTICLES else 'mass'}' \
     f'_{round(DURATION.number)}{DURATION.unit}' \
     f'_{round(INCLINATION)}deg' \
     f'_{N_FRAMES}f' \
-    f"_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}"
+    f'_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}' \
+    + '_gpu' if GPU else ''
 
 
 if __name__ == '__main__':
@@ -115,7 +117,8 @@ if __name__ == '__main__':
             system[iapetus_index :],
             channel_dict=channels,
             channel_name='iapetian',
-            n_workers=24
+            n_workers=2,
+            mode='gpu'
         )
 
     bridged_gravity = make_bridge(solar_solver, iapetian_solver, BRIDGE_TIMESTEP)
