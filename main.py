@@ -117,7 +117,7 @@ if __name__ == '__main__':
             system[iapetus_index :],
             channel_dict=channels,
             channel_name='iapetian',
-            n_workers=2,
+            n_workers=1,
             mode='gpu'
         )
 
