@@ -14,7 +14,7 @@ import numpy as np
 import matplotlib
 
 import amuse
-from amuse.community.huayno import Huayno
+# from amuse.community.huayno import Huayno
 from amuse.community.ph4 import Ph4
 from amuse.support.exceptions import CodeException
 from amuse.units import units
@@ -40,14 +40,20 @@ from utils import (
 
 SAVE_DIR = Path('output/')
 
-N_DEBRIS = 2000
-INCLINATION = 45
-DURATION = 2 | units.yr
+N_DEBRIS = 1000
+INCLINATION = 0
+DURATION = 50 | units.yr
 N_FRAMES = 100
-BRIDGE_TIMESTEP = 1 | units.hour
+BRIDGE_TIMESTEP = 5 | units.day
 TEST_PARTICLES = True
-# SAVE_NAME = f'pp-bridge_{INCLINATION}deg_{DURATION.number}yr_{N_FRAMES}f'
-SAVE_NAME = 'tstp_ph4huayno_2k_2yr_bt1h'
+
+SAVE_NAME = f'{'tstp' if TEST_PARTICLES else 'mass'}' \
+    '_ph4ph4' \
+    f'_{round(N_DEBRIS/1000)}k' \
+    f'_{round(DURATION.number)}{DURATION.unit}' \
+    f'_{round(INCLINATION)}deg' \
+    f'_{N_FRAMES}f' \
+    f"_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}"
 
 
 if __name__ == '__main__':
@@ -74,6 +80,7 @@ if __name__ == '__main__':
         print("Particles: test particles without mass")
     else:
         print("Particles: real particles with mass")
+    print(f'Attempt to save to: {SAVE_DIR / SAVE_NAME}')
 
     print_green('\n----- Initialization -----')
 
@@ -104,7 +111,7 @@ if __name__ == '__main__':
 
     with spinner('Initializing Iapetian system solver'):
         iapetian_solver, iapetian_converter = make_solver_and_channel(
-            Huayno,
+            Ph4,
             system[iapetus_index :],
             channel_dict=channels,
             channel_name='iapetian',
@@ -117,6 +124,7 @@ if __name__ == '__main__':
     #     solver, converter, channels = make_solver_and_channel(
     #         Ph4, system, channel_name='gravity', n_workers=24
     #     )
+    #     # solver.parameters.timestep = BRIDGE_TIMESTEP
 
     print_green('\n----- Evolving -----')
 

@@ -317,7 +317,7 @@ def get_time_jd(delta_jd: ScalarQuantity):
     return get_abs_jd(delta_jd)
 
 
-def get_vzlk_cycle():
+def get_vzlk_timescale():
     ...
 
 
