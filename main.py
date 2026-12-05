@@ -108,7 +108,6 @@ if __name__ == '__main__':
             Ph4,
             system[: iapetus_index],
             channel_name='solar',
-            n_workers=1
         )
 
     with spinner('Initializing Iapetian system solver'):
@@ -117,9 +116,16 @@ if __name__ == '__main__':
             system[iapetus_index :],
             channel_dict=channels,
             channel_name='iapetian',
-            n_workers=1,
             mode='gpu'
         )
+    
+    print('solar solver parameters')
+    print('-----------------------')
+    print(solar_solver.parameters)
+    print()
+    print('iapetian solver parameters')
+    print('--------------------------')
+    print(iapetian_solver.parameters)
 
     bridged_gravity = make_bridge(solar_solver, iapetian_solver, BRIDGE_TIMESTEP)
 

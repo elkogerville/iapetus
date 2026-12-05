@@ -269,7 +269,7 @@ def make_solver_and_channel(
     channel_name: str | None = None,
     conv_1: ScalarQuantity | None = None,
     conv_2: ScalarQuantity | None = None,
-    n_workers: int = 8,
+    # n_workers: int = 8,
     **kwargs
 ) -> tuple[object, dict[str, ParticleInformationChannel]] | object:
     """
@@ -329,7 +329,7 @@ def make_solver_and_channel(
 
     converter = nbody_system.nbody_to_si(conv_1, conv_2)
 
-    solver = code(converter, number_of_workers=n_workers, **kwargs)
+    solver = code(converter, **kwargs)  # number_of_workers=n_workers, 
 
     # Accuracy/timestep control for Ph4
     # Timestep of 0.01 is a dimensionless integrator parameter
