@@ -41,11 +41,18 @@ from utils import (
 SAVE_DIR = Path('output/')
 
 N_DEBRIS = 1000
-INCLINATION = 0
+INCLINATION = 45
 DURATION = 50 | units.yr
 N_FRAMES = 100
+N_WORKERS = 10  # Only affects the Iapetian solver
+USE_BRIDGE = True
 BRIDGE_TIMESTEP = 5 | units.day
 TEST_PARTICLES = True
+GPU = False
+GPU_ID = 0
+
+bridge_timestep_str = '' if BRIDGE_TIMESTEP is None else \
+    f'_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}'
 
 SAVE_NAME = f'{'tstp' if TEST_PARTICLES else 'mass'}' \
     '_ph4ph4' \
@@ -53,7 +60,8 @@ SAVE_NAME = f'{'tstp' if TEST_PARTICLES else 'mass'}' \
     f'_{round(DURATION.number)}{DURATION.unit}' \
     f'_{round(INCLINATION)}deg' \
     f'_{N_FRAMES}f' \
-    f"_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}"
+    + bridge_timestep_str \
+    + ('_gpu' if GPU else '')
 
 
 if __name__ == '__main__':
@@ -98,33 +106,56 @@ if __name__ == '__main__':
             test_particles=TEST_PARTICLES
         )
         add_particles_centered_on(system, 'iapetus', debris_disk)
+    
+    if USE_BRIDGE:
+        iapetus_index = get_index_from_name(system, 'iapetus')
 
-    iapetus_index = get_index_from_name(system, 'iapetus')
+        with spinner('Initializing solar system solver'):
+            solar_solver, solar_converter, channels = make_solver_and_channel(
+                Ph4,
+                system[: iapetus_index],
+                channel_name='solar',
+            )
 
-    with spinner('Initializing solar system solver'):
-        solar_solver, solar_converter, channels = make_solver_and_channel(
-            Ph4,
-            system[: iapetus_index],
-            channel_name='solar',
-            n_workers=1
-        )
+        kwargs = {}
+        if GPU:
+            kwargs['mode'] = 'gpu'
+        if N_WORKERS:
+            kwargs['number_of_workers'] = N_WORKERS
+        with spinner('Initializing Iapetian system solver'):
+            iapetian_solver, iapetian_converter = make_solver_and_channel(
+                Ph4,
+                system[iapetus_index :],
+                channel_dict=channels,
+                channel_name='iapetian',
+                **kwargs
+            )
+            if GPU_ID is not None:
+                iapetian_solver.parameters.gpu_id = GPU_ID
+        
+        print('solar solver parameters')
+        print('-----------------------')
+        print(solar_solver.parameters)
+        print()
+        print('iapetian solver parameters')
+        print('--------------------------')
+        print(iapetian_solver.parameters)
 
-    with spinner('Initializing Iapetian system solver'):
-        iapetian_solver, iapetian_converter = make_solver_and_channel(
-            Ph4,
-            system[iapetus_index :],
-            channel_dict=channels,
-            channel_name='iapetian',
-            n_workers=24
-        )
+        bridged_gravity = make_bridge(solar_solver, iapetian_solver, BRIDGE_TIMESTEP)
 
-    bridged_gravity = make_bridge(solar_solver, iapetian_solver, BRIDGE_TIMESTEP)
-
-    # with spinner('Initializing (only) solver'):
-    #     solver, converter, channels = make_solver_and_channel(
-    #         Ph4, system, channel_name='gravity', n_workers=24
-    #     )
-    #     # solver.parameters.timestep = BRIDGE_TIMESTEP
+    else:
+        with spinner('Initializing (the only) solver'):
+            solver, converter, channels = make_solver_and_channel(
+                Ph4, system, channel_name='gravity',
+                **({'mode': 'gpu'} if GPU else {})
+            )
+            # solver.parameters.timestep = BRIDGE_TIMESTEP
+            if GPU_ID is not None:
+                solver.parameters.gpu_id = GPU_ID
+        print()
+        print('the only solver parameters')
+        print('-----------------------')
+        print(solver.parameters)
 
     print_green('\n----- Evolving -----')
 
@@ -136,29 +167,30 @@ if __name__ == '__main__':
 
     print(f'Saving particle set files to: {save_dir}')
 
-    particle_set_list = evolve_gravity(
-        bridged_gravity,
-        system,
-        (channels['solar_to_particles'], channels['iapetian_to_particles']),
-        [], # (channels['particles_to_iapetian'], channels['particles_to_solar']),
-        duration=DURATION,
-        n_frames=N_FRAMES,
-        detect_collision=False,
-        save_dir=save_dir,
-        # nonstop=True  ### TODO dev
-    )
-
-    # particle_set_list = evolve_gravity(
-    #     solver,
-    #     system,
-    #     [channels['gravity_to_particles']],
-    #     [],
-    #     duration=DURATION,
-    #     n_frames=N_FRAMES,
-    #     detect_collision=False,
-    #     save_dir=save_dir,
-    #     # nonstop=True  ### TODO dev
-    # )
+    if USE_BRIDGE:
+        particle_set_list = evolve_gravity(
+            bridged_gravity,
+            system,
+            (channels['solar_to_particles'], channels['iapetian_to_particles']),
+            [], # (channels['particles_to_iapetian'], channels['particles_to_solar']),
+            duration=DURATION,
+            n_frames=N_FRAMES,
+            detect_collision=False,
+            save_dir=save_dir,
+            # nonstop=True  ### TODO dev
+        )
+    else:
+        particle_set_list = evolve_gravity(
+            solver,
+            system,
+            [channels['gravity_to_particles']],
+            [],
+            duration=DURATION,
+            n_frames=N_FRAMES,
+            detect_collision=False,
+            save_dir=save_dir,
+            # nonstop=True  ### TODO dev
+        )
 
     print_green('\n----- Visualization -----')
 
