@@ -47,6 +47,7 @@ N_FRAMES = 100
 BRIDGE_TIMESTEP = None  # 5 | units.day
 TEST_PARTICLES = True
 GPU = True
+GPU_ID = 0
 
 bridge_timestep_str = '' if BRIDGE_TIMESTEP is None else \
     f'_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}'
@@ -111,6 +112,8 @@ if __name__ == '__main__':
                 **({'mode': 'gpu'} if GPU else {})
             )
             # solver.parameters.timestep = BRIDGE_TIMESTEP
+            if GPU_ID is not None:
+                solver.parameters.gpu_id = GPU_ID
         print()
         print('the only solver parameters')
         print('-----------------------')
@@ -133,6 +136,8 @@ if __name__ == '__main__':
                 channel_name='iapetian',
                 **({'mode': 'gpu'} if GPU else {})
             )
+            if GPU_ID is not None:
+                iapetian_solver.parameters.gpu_id = GPU_ID
         
         print('solar solver parameters')
         print('-----------------------')
