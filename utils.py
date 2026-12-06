@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Callable
 
+from astropy.table import QTable
 import numpy as np
 
 from amuse.datamodel import (
@@ -430,6 +431,31 @@ def spinner(message: str = 'Processing'):
     finally:
         stop.set()
         thread.join()
+
+
+def to_astropy_table(particles: Particles):
+    """
+    Convert a particle set to an Astropy QTable.
+    
+    Parameters
+    ----------
+    particles : amuse.datamodel.Particles
+        Particle set to convert.
+    
+    Returns
+    -------
+    tab : astropy.table.QTable
+        Table containing the particles.
+    """
+    colnames = particles.get_attribute_names_defined_in_store()
+    tab = QTable()
+    tab.add_column(particles.key, name='key')
+    for colname in colnames:
+        values = particles.get_all_values_of_attribute_in_store(colname)
+        if isinstance(values, VectorQuantity):
+            values = values.as_astropy_quantity()
+        tab.add_column(values, name=colname)
+    return tab
 
 
 # def run_with_spinner(message: str, func: Callable, *args, **kwargs):
