@@ -43,13 +43,14 @@ N_DEBRIS = 2000
 INCLINATION = 45
 DURATION = 50 | units.yr
 N_FRAMES = 200
-N_WORKERS = 3  # Only affects the Iapetian solver
+N_WORKERS = 12  # Only affects the Iapetian solver
 INFALL_DETECTION = True
 USE_BRIDGE = True
 BRIDGE_TIMESTEP = 2 | units.day
 TEST_PARTICLES = True
 GPU = False
 GPU_ID = -1
+VERBOSITY = 3
 
 bridge_timestep_str = \
     f'_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}' \
@@ -94,6 +95,7 @@ if __name__ == '__main__':
     else:
         print("Particles: real particles with mass")
     print(f'Attempt to save to: {SAVE_DIR / SAVE_NAME}')
+    print(f'Verbosity: {VERBOSITY}')
 
     print_green('\n----- Initialization -----')
 
@@ -196,7 +198,8 @@ if __name__ == '__main__':
                 n_frames=N_FRAMES,
                 stopping_condition=detector,
                 save_dir=save_dir,
-                collision_table_path=table_path
+                collision_table_path=table_path,
+                verbosity=VERBOSITY
             )
         else:
             particle_set_list = evolve_gravity(
@@ -221,7 +224,8 @@ if __name__ == '__main__':
                 n_frames=N_FRAMES,
                 stopping_condition=detector,
                 save_dir=save_dir,
-                collision_table_path=table_path
+                collision_table_path=table_path,
+                verbosity=VERBOSITY
             )
         else:
             particle_set_list = evolve_gravity(

@@ -184,7 +184,8 @@ def evolve_with_stopping_condition(
     stopping_condition: StoppingCondition = None,
     save_dir: Path | str = None,
     collision_table_path: Path | str = '',
-    nonstop: bool = False
+    nonstop: bool = False,
+    verbosity: int = 0
 ) -> tuple[list[Particles], QTable]:
     """
     Evolve gravity for a certain duration, with `n_frames` diagnostic
@@ -258,7 +259,7 @@ def evolve_with_stopping_condition(
                 table=collision_table,
                 table_save_path=collision_table_path,
                 metadata_conflicts='error',
-                # verbosity=1
+                verbosity=verbosity
             )
 
             for c in particles_to_gravity_channels: c.copy()
