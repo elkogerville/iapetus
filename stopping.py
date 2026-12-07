@@ -91,6 +91,9 @@ def process_matrix(
             f'{repr(process_matrix)}: '
             f'Shape of collider matrix is {collider_matrix.shape}'
         )
+    
+    if len(collider_matrix.shape) != 2:
+        raise RuntimeError(collider_matrix.shape)
 
     stacked_tables = []
     collided_debris = Particles()
@@ -208,7 +211,26 @@ def detect_infall(
             )
 
         m = get_collider_matrix(stopping_condition, particle_set, verbosity=verbosity)
-        t, collided_particles = process_matrix(m, verbosity=verbosity)
+        try:
+            t, collided_particles = process_matrix(m, verbosity=verbosity)
+        except RuntimeError as e:
+            print()
+            print(e)
+            print('Continuing with recursion...', end='\n\n')
+            evolvable.evolve_model(evolve_to)
+            for c in channels_to_framework: c.copy()
+            table = detect_infall(
+                evolvable=evolvable,
+                evolve_to=evolve_to,
+                particle_set=particle_set,
+                stopping_condition=stopping_condition,
+                channels_to_code=channels_to_code,
+                channels_to_framework=channels_to_framework,
+                table=table,
+                table_save_path=table_save_path,
+                metadata_conflicts=metadata_conflicts,
+                verbosity=verbosity
+            )
 
         t['model_time'] = evolvable.model_time.as_astropy_quantity()
         table = vstack([table, t], 'outer', metadata_conflicts)
