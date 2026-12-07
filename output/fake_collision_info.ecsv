@@ -1,0 +1,60 @@
+# %ECSV 1.0
+# ---
+# datatype:
+# - {name: key, datatype: uint64}
+# - {name: name, datatype: string}
+# - {name: mass, unit: kg, datatype: float64}
+# - {name: radius, unit: m, datatype: float64}
+# - {name: collision_x, unit: m, datatype: float64}
+# - {name: collision_y, unit: m, datatype: float64}
+# - {name: collision_z, unit: m, datatype: float64}
+# - {name: momentum, unit: kg m / s, datatype: float64}
+# - {name: kinetic_energy, unit: m2 kg / s2, datatype: float64}
+# - {name: incidence_angle, datatype: float64}
+# meta: !!omap
+# - __serialized_columns__:
+#     collision_x:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: &id001 !astropy.units.Unit {unit: m}
+#       value: !astropy.table.SerializedColumn {name: collision_x}
+#     collision_y:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: *id001
+#       value: !astropy.table.SerializedColumn {name: collision_y}
+#     collision_z:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: *id001
+#       value: !astropy.table.SerializedColumn {name: collision_z}
+#     kinetic_energy:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: m2 kg / s2}
+#       value: !astropy.table.SerializedColumn {name: kinetic_energy}
+#     mass:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: kg}
+#       value: !astropy.table.SerializedColumn {name: mass}
+#     momentum:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: !astropy.units.Unit {unit: kg m / s}
+#       value: !astropy.table.SerializedColumn {name: momentum}
+#     radius:
+#       __class__: astropy.units.quantity.Quantity
+#       unit: *id001
+#       value: !astropy.table.SerializedColumn {name: radius}
+# schema: astropy-2.0
+key name mass radius collision_x collision_y collision_z momentum kinetic_energy incidence_angle
+11067591433929565714 debris_2 905000.0 0.0 700399.427246 -222857.896921 4.30823010858e-13 11864015758.0 7.77651214955e+13 0.0
+2143324961101118417 debris_3 905000.0 0.0 -426715.591309 -598446.993586 6.45101669312e-12 11597151630.6 7.43060364324e+13 0.0
+404490250165996941 debris_4 905000.0 0.0 553380.349121 483730.492398 -1.2437265303e-11 11861638597.7 7.77339614491e+13 0.0
+5751277822093085251 debris_5 905000.0 0.0 546252.533691 -491765.360113 9.3015753363e-12 11825661690.1 7.72631350323e+13 0.0
+17887467147450425520 debris_6 905000.0 0.0 -733899.122559 40212.9068668 8.25684226641e-13 11525216748.3 7.33870834784e+13 1.20741826973e-06
+8847163098123527273 debris_7 905000.0 0.0 465242.094482 569012.120812 -1.86017945781e-11 11810520006.7 7.70654048783e+13 0.0
+1792672600593232406 debris_8 905000.0 0.0 425193.315674 599529.519079 -9.657218048e-12 11823507727.8 7.72349917073e+13 8.53773646252e-07
+1628518679095903977 debris_9 905000.0 0.0 -280463.529053 -679385.905757 1.99598912206e-11 11628873127.1 7.47130885119e+13 0.0
+15411308056759636461 debris_10 905000.0 0.0 705505.641357 206123.239655 5.0935312356e-12 11887276087.1 7.80703495972e+13 0.0
+2234017392230558247 debris_11 905000.0 0.0 -172184.168701 714547.137736 2.71262614934e-11 11662710729.2 7.51485201949e+13 0.0
+15575798587984895316 debris_12 905000.0 0.0 472113.421387 563323.989666 -7.90439794087e-12 11816325449.5 7.7141186259e+13 0.0
+4123078891487995523 debris_13 905000.0 0.0 -688551.290771 257142.217659 4.40012977454e-12 11539243737.4 7.35658265366e+13 1.20741826973e-06
+18260911037706777342 debris_14 905000.0 0.0 -636842.982178 366955.060152 -1.64340428985e-12 11536698872.7 7.35333817011e+13 0.0
+265081478630222572 debris_15 905000.0 0.0 -726371.578125 -112291.274532 -1.99318647465e-12 11498034566.6 7.30413253562e+13 0.0
+11087658193611477735 debris_16 905000.0 0.0 -141376.549561 721275.031644 -1.73732963118e-12 11667357807.0 7.52084188929e+13 8.53773646252e-07
