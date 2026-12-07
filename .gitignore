@@ -1,6 +1,6 @@
 **/.DS_Store
 *.ipynb:Zone.Identifier
-dev/
+dev*
 
 # AMUSE ignore
 __amuse_code_output/

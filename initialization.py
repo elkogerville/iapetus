@@ -1,23 +1,22 @@
 """
 Initialize the AMUSE simulation.
 
-Authors: Qiushi Chris Tian, Audrey Whitmer
-Updated: 2026-11-27
+Authors: Ankita Dasgupta, Qiushi Chris Tian, Audrey Whitmer
+Updated: 2026-12-01
 """
 
-import contextlib
-import io
+from collections.abc import Callable
 
 import numpy as np
 
+from amuse.community.interface.common import CommonCode
 from amuse.community.ph4 import Ph4
-from amuse.community.fi import Fi
-from amuse.couple import bridge
-from amuse.datamodel import Particles
+from amuse.couple.bridge import Bridge
+from amuse.datamodel import Particles, ParticleInformationChannel
+from amuse.ext.solarsystem import solar_system_in_time
 from amuse.ic.solar_system_moons import get_moons_for_planet
 from amuse.units.quantities import ScalarQuantity
 from amuse.units import units, constants, nbody_system
-from amuse.ext.solarsystem import solar_system_in_time
 
 from utils import (
     casefold_and_replace_bytes,
@@ -25,6 +24,16 @@ from utils import (
     get_index_from_name,
     spinner
 )
+
+
+__all__ = [
+    'make_system',
+    'make_system_anki',
+    'make_debris_disk',
+    'add_particles_centered_on',
+    'make_solver_and_channel',
+    'make_bridge'
+]
 
 
 def make_system(jd: ScalarQuantity = 2457099.5 | units.day) -> Particles:
@@ -58,7 +67,6 @@ def make_system(jd: ScalarQuantity = 2457099.5 | units.day) -> Particles:
 
     # Get all moons for Saturn
     with spinner('Adding Iapetus'):
-        # with contextlib.redirect_stdout(io.StringIO()):
         saturn_moons = get_moons_for_planet(
             system[system.name == 'Saturn'][0],
             delta_JD=get_delta_jd(jd)
@@ -74,7 +82,7 @@ def make_system(jd: ScalarQuantity = 2457099.5 | units.day) -> Particles:
     return system
 
 
-def make_system_anki(
+def make_system_anki(  # TODO if not add_particles_centered_on then iapetus's pos and vel are all nans?
     sun_mass: ScalarQuantity = 1 | units.MSun,
     saturn_mass: ScalarQuantity = 5.683e26 | units.kg,
     iapetus_mass: ScalarQuantity = 1.81e21 | units.kg,
@@ -85,6 +93,7 @@ def make_system_anki(
     #CREATE SUN, SATURN AND IAPETUS
     a = Particles(3)
     a.name = ('sun', 'saturn', 'iapetus')
+    a.hostname = ('', 'sun', 'saturn')
     a.mass = (
         sun_mass.in_(units.kg),
         saturn_mass.in_(units.kg),
@@ -143,7 +152,9 @@ def make_debris_disk(
     inclination: float = 0.0,
     center_mass: ScalarQuantity = 1.81e21 | units.kg,
     total_disk_mass_ratio: float = 1e-12,
-    seed: int = 42
+    seed: int = 42,
+    test_particles: bool = True,
+    velocity_factor: float | None = None
 ) -> Particles:
     """
     Create a debris disk with optional inclination around a central body.
@@ -183,14 +194,20 @@ def make_debris_disk(
     # Circular orbital velocity at each radius
     v = (constants.G * center_mass / r).sqrt().in_(units.kms)
 
-    # Give particles very small gravitational masses. This is our numerical
-    # tracer approximation: the particles primarily respond to Iapetus's
-    # gravity instead of strongly perturbing each other.
-    # These are NOT the physical masses of the debris. We will eventually
-    # assign separate represented masses for the ridge-deposition calculation.
-    debris_disk_particle_set.mass = (
-        center_mass * total_disk_mass_ratio / N
-    ).in_(units.kg)
+    if velocity_factor is not None:
+        v *= velocity_factor
+    
+    if test_particles:
+        debris_disk_particle_set.mass = 0 | units.kg
+    else:
+        # Give particles very small gravitational masses. This is our numerical
+        # tracer approximation: the particles primarily respond to Iapetus's
+        # gravity instead of strongly perturbing each other.
+        # These are NOT the physical masses of the debris. We will eventually
+        # assign separate represented masses for the ridge-deposition calculation.
+        debris_disk_particle_set.mass = (
+            center_mass * total_disk_mass_ratio / N
+        ).in_(units.kg)
 
     # Their physical sizes are not yet included
     debris_disk_particle_set.radius = 0 | units.km
@@ -208,7 +225,7 @@ def make_debris_disk(
     # Rotate around the x-axis (for now)
     debris_disk_particle_set.rotate(inclination, 0.0, 0.0)
 
-    debris_disk_particle_set.move_to_center()
+    if not test_particles: debris_disk_particle_set.move_to_center()
     casefold_and_replace_bytes(debris_disk_particle_set)
 
     return debris_disk_particle_set
@@ -249,73 +266,99 @@ def add_particles_centered_on(
     casefold_and_replace_bytes(added_to)
 
 
-def make_ph4(
+def make_solver_and_channel(
+    code: Callable,
     particles: Particles,
-    # conv_1: ScalarQuantity = 5.683e26 | units.kg,
-    # conv_2: ScalarQuantity = 3.56e6 | units.km,
-    n_workers: int = 8
-) -> tuple[Ph4, dict[str, Any]]:
+    channel_dict: dict | None = None,
+    channel_name: str | None = None,
+    conv_1: ScalarQuantity | None = None,
+    conv_2: ScalarQuantity | None = None,
+    # n_workers: int = 8,
+    **kwargs
+) -> tuple[object, dict[str, ParticleInformationChannel]] | object:
     """
-    Make a Ph4 gravitational solver.
+    Make and get a solver and its channels to and from the particle set.
 
     Args
     ----
+    code : Callable
+        The solver class object, e.g. `~amuse.community.ph4.Ph4`.
     particles : :class:`~amuse.datamodel.particles.Particles`
         The particles to add to the gravitational solver.
-    conv_1 : ScalarQuantity, optional, default=5.683e26 | units.kg
-        The first conversion factor.
-    conv_2 : ScalarQuantity, optional, default=3.56e6 | units.km
+    channel_dict : dict[str, str] | None, optional, default=None
+        The dictionary to which channels are added. If None, make a new one.
+    channel_name : str, optional, default=None
+        The name used as the channel dictionary's key.
+        If None, use `code.__name__`.
+    conv_1 : ScalarQuantity, optional, default=None
+        The first conversion factor. If None, use `particles.mass.sum()`.
+    conv_2 : ScalarQuantity, optional, default=None
         The second conversion factor.
+        If None, use `np.mean(particles.position.lengths())`.
     n_workers : int, optional, default=8
-        The number of workers to use for the gravitational solver.
+        The number of workers to use for the solver.
+    **kwargs
+        Additional keyword arguments to pass to the solver class constructor.
 
     Returns
     -------
-    gravity : Ph4
-        The Ph4 gravitational solver.
-    channels : dict[str, Any]
+    solver : object
+        The solver.
+    channels : dict[str, ParticleInformationChannel]
         A dictionary containing the channels to the gravitational solver.
     """
-    # Convert physical SI units into the dimensionless N-body units used
-    # internally by the integrator
-    converter = nbody_system.nbody_to_si(
-        particles.mass.sum(),
-        np.mean(particles.position.lengths())
-    )  # TODO conv_1, conv_2
+    def _add_channel(
+        channel_dict: dict,
+        key: str,
+        value: ParticleInformationChannel
+    ) -> None:
+        if key in channel_dict:
+            raise ValueError(f"Key '{key}' already exists.")
+        channel_dict[key] = value
 
-    gravity = Ph4(converter, number_of_workers=n_workers)
+    channel_created = False
+    if channel_dict is None:
+        channel_dict = {}
+        channel_created = True
+
+    if channel_name is None:
+        channel_name = code.__name__
+
+    if conv_1 is None:
+        conv_1 = particles.total_mass()
+    if conv_2 is None:
+        # TODO verify, was np.mean(particles.position.lengths())
+        # Seems to cause trouble when particles are not centered
+        conv_2 = particles.total_radius()
+
+    converter = nbody_system.nbody_to_si(conv_1, conv_2)
+
+    solver = code(converter, **kwargs)  # number_of_workers=n_workers, 
 
     # Accuracy/timestep control for Ph4
     # Timestep of 0.01 is a dimensionless integrator parameter
     # gravity.parameters.timestep_parameter = 0.01
 
     # copied the particles into the gravitational solver
-    gravity.particles.add_particles(particles)
+    solver.particles.add_particles(particles)
 
-    channels = {}
-    channels['to_gravity'] = particles.new_channel_to(gravity.particles)
-    channels['from_gravity'] = gravity.particles.new_channel_to(particles)
+    _add_channel(
+        channel_dict, f'particles_to_{channel_name}',
+        particles.new_channel_to(solver.particles)
+    )
+    _add_channel(
+        channel_dict, f'{channel_name}_to_particles',
+        solver.particles.new_channel_to(particles)
+    )
 
-    return gravity, channels
-
-
-def make_huayno():
-    raise NotImplementedError
-
-
-def make_fi(particles, n_gas=500, conv_1=5.683e26 | units.kg, conv_2=3.56e6 | units.km):
-    """Deprecated since we are not using hydro anymore"""
-    converter = nbody_system.nbody_to_si(conv_1, conv_2)
-    gas = new_plummer_gas_model(n_gas, converter)
-    hydro = Fi(converter)
-    hydro.particles.add_particles(gas)
-    channels = {}
-    channels['to_hydro'] = gas.new_channel_to(hydro.particles)
-    channels['from_hydro'] = hydro.particles.new_channel_to(gas)
-    return hydro, channels
+    return (solver, converter, channel_dict) if channel_created else (solver, converter)
 
 
-def make_bridge(code_1, code_2):
+def make_bridge(
+    code_1: CommonCode,
+    code_2: CommonCode,
+    timestep: ScalarQuantity | None = None
+):
     """
     Make a bridge between two codes.
 
@@ -326,7 +369,16 @@ def make_bridge(code_1, code_2):
     Returns:
         The bridge
     """
-    my_bridge = bridge.Bridge()
-    my_bridge.add_system(code_1, (code_2))
-    my_bridge.add_system(code_2, (code_1))
+    # ph4 doesn't respect bridge timestep unless force_sync (thanks, Erwan!)
+    for code in [code_1, code_2]:
+        if isinstance(code, Ph4):
+            code.parameters.force_sync = 1  
+
+    my_bridge = Bridge()
+    my_bridge.add_system(code_1, (code_2,))
+    my_bridge.add_system(code_2, (code_1,))
+
+    if timestep is not None:
+        my_bridge.timestep = timestep
+
     return my_bridge

@@ -1,8 +1,10 @@
-# Can the Equatorial Ridge on Iapetus Form from a Debris Disk?
+# Iapetus AMUSE Planetary Evolution and Terrestrial Uniqueness Simulation (IAPETUS)
+
+Can the Equatorial Ridge on Iapetus Form from a Debris Disk?
 
 Authors: Ankita Dasgupta, Audrey Whitmer, Qiushi Chris Tian
 
-Updated: 2026-11-26
+Updated: 2026-12-01
 
 ## Content & Navigation
 1. [Project Approach / Grading Rubric](#notes-on-project-approach)
@@ -39,7 +41,7 @@ Updated: 2026-11-26
 
 ## How to run our code?
 
-The only script you need to run is `main.py`. It will do everything, including running the simulation and making plots and movies. The plots and movies are saved under `outputs/`. See the [Code Content](#code-content) section for more details.
+The only script you need to run is `main.py`. It will do everything, including running the simulation and making plots and movies. The plots and movies are saved under `output/`. See the [Code Content](#code-content) section for more details.
 
 The best way to run our code is to do it on a STRW computer system with the environment module `AMUSE/2026.6.0`. This makes sure you have the same versions of all the packages as we do. See below for instructions.
 
@@ -55,7 +57,7 @@ Then, you can simply run our code by typing in
 python main.py
 ```
 
-You might want to make sure you are in a desirable working directory before you run `main.py`, because it will create an `output/` folder in your current working directory.
+<!-- You might want to make sure you are in a desirable working directory before you run `main.py`, because it will create an `output/` folder in your current working directory. -->
 
 You can learn more about environment modules on [this page on the STRW Documentation Wiki](https://local.strw.leidenuniv.nl/docs/doku.php%3Fid=linux:environment_modules.html).
 
@@ -63,19 +65,28 @@ You can learn more about environment modules on [this page on the STRW Documenta
 
 If you run our code on other machines like your own computer, you might find this list of package versions useful:
 ```
-python==3.14.10
 amuse==2026.6.0
 astropy==8.0.2
+celluloid
 matplotlib==3.11.2
 numpy==2.5.4
+python==3.14.10
+```
+
+Optionally, our code also uses the following packages. The code can still run without them, but, e.g., there will be no progress bars<!-- and plotting will fall back to the default style -->.
+```
+tqdm
 ```
 
 ## Code Content
 - `main.py`: The script that runs everything.
-- `initialize.py`: Functions to make the simulated system and set initial conditions.
+- `initialization.py`: Functions to make the simulated system and set initial conditions.
 - `evolution.py`: Functions to evolve the system in the simulation.
 - `plotting.py`: Functions to make plots and movies.
 - `utils.py`: Helper functions.
+- `deps.py`: Handle version-specefic and optional dependencies.
+
+The rationale behind this way of structuring our code is as follows: In `main.py`, we write high-level actions that matches the outline of our methodology, e.g. use ph4 to simulate the solar system, Huayno the debris disk, and a bridge between the two. In the other files, we write low-level details, e.g. in `initialize.py`, we set up the debris disk with a given number of particles at a given inclination; in `evolution.py`, we write collision handling.
 
 ## FAQ
 
