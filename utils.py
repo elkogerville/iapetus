@@ -2,7 +2,7 @@
 Helper functions.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-12-04
+Updated: 2026-12-07
 """
 
 import contextlib
@@ -42,8 +42,9 @@ __all__ = [
     'get_index_from_name',
     'get_orbit',
     'get_orbiting_bodies',
+    'get_particle_by_name',
+    'get_particle_in_set',
     'get_particles_from_dir',
-    'get_particle',
     'get_time_jd',
     'handle_exist_mkdir',
     'print_cyan',
@@ -248,6 +249,49 @@ def get_orbiting_bodies(
     return particles[particles.hostname == hostname.casefold()]
 
 
+def get_particle_by_name(particles: Particles, name: str) -> Particle:
+    """
+    Get a particle by name in a particle set.
+    
+    Parameters
+    ----------
+    particles : Particles
+        Particles to search in. Must be casefolded and must not
+        contain bytes.
+    name : str
+        Name to search for. Will be casefolded.
+    
+    Returns
+    -------
+    particle : Particle
+        The particle with the given name.
+    """
+    return particles[get_index_from_name(particles, name)]
+
+
+def get_particle_in_set(
+    particle: Particle,
+    particle_set: Particles
+) -> Particle:
+    """
+    Get a particle in a given particle set by its key. Useful for when you
+    have a particle from one set and want to find it in another set.
+    
+    Parameters
+    ----------
+    particle : Particle
+        The particle to retrieve from the set.
+    particle_set : Particles
+        The set to retrieve the particle from.
+    
+    Returns
+    -------
+    particle : Particle
+        The particle in the given set.
+    """
+    return particle_set[particle_set.get_indices_of_keys(particle.key)]
+
+
 def get_particles_from_dir(
     path: Path | str | os.PathLike,
     n: int | None = None
@@ -281,31 +325,6 @@ def get_particles_from_dir(
     for filename in pbar(sorted_paths):
         particle_set_list.append(read_set_from_file(filename))
     return particle_set_list
-
-
-def get_particle(particles: Particles, name: str) -> Particle:
-    """
-    Get a particle by name.
-    
-    Parameters
-    ----------
-    particles : Particles
-        Particles to search in. Must be casefolded and must not
-        contain bytes.
-    name : str
-        Name to search for. Will be casefolded.
-    
-    Returns
-    -------
-    Particle
-        The particle with the given name.
-    
-    Raises
-    ------
-    ValueError
-        If the particle is not found or multiple particles are found.
-    """
-    return particles[get_index_from_name(particles, name)]
 
 
 def get_roche_limit(

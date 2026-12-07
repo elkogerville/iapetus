@@ -153,7 +153,8 @@ def make_debris_disk(
     center_mass: ScalarQuantity = 1.81e21 | units.kg,
     total_disk_mass_ratio: float = 1e-12,
     seed: int = 42,
-    test_particles: bool = True
+    test_particles: bool = True,
+    velocity_factor: float | None = None
 ) -> Particles:
     """
     Create a debris disk with optional inclination around a central body.
@@ -192,6 +193,9 @@ def make_debris_disk(
 
     # Circular orbital velocity at each radius
     v = (constants.G * center_mass / r).sqrt().in_(units.kms)
+
+    if velocity_factor is not None:
+        v *= velocity_factor
     
     if test_particles:
         debris_disk_particle_set.mass = 0 | units.kg

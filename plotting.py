@@ -2,7 +2,7 @@
 Simulating Iapetus with AMUSE.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-12-04
+Updated: 2026-12-07
 """
 
 from pathlib import Path
@@ -24,12 +24,7 @@ from amuse.plot import scatter, UnitlessArgs
 from amuse.units import units
 
 from deps import get_subplot_mosaic, get_tqdm, pbar
-from utils import (
-    get_index_from_name,
-    get_orbiting_bodies,
-    get_particle,
-    spinner
-)
+from utils import get_index_from_name, get_orbiting_bodies
 
 
 __all__ = [  # TODO this doesn't solve ipython showing imported stuff when auto-complete
@@ -152,7 +147,7 @@ def plot_saturnian_system(
     ax: Axes,
     center_on_saturn: bool = True
 ) -> None:
-    saturn: Particle = get_particle(particle_set, 'saturn')
+    saturn: Particle = get_particle_by_name(particle_set, 'saturn')
     moons: ParticlesSubset = get_orbiting_bodies(particle_set, 'saturn')
 
     if center_on_saturn:
@@ -177,7 +172,7 @@ def plot_sun_and_planets(
     ax: Axes,
     center_on_sun: bool = True
 ) -> None:
-    sun: Particle = get_particle(particle_set, 'sun')
+    sun: Particle = get_particle_by_name(particle_set, 'sun')
     planets: ParticlesSubset = get_orbiting_bodies(particle_set, 'sun')
 
     if center_on_sun:
