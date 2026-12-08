@@ -2,7 +2,21 @@
 Initialize the AMUSE simulation.
 
 Authors: Ankita Dasgupta, Qiushi Chris Tian, Audrey Whitmer
-Updated: 2026-12-01
+Updated: 2026-12-08
+
+Copyright 2026 Ankita Dasgupta, Audrey Whitmer, and Qiushi Tian
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
 """
 
 from collections.abc import Callable
@@ -149,7 +163,9 @@ def make_system_anki(  # TODO if not add_particles_centered_on then iapetus's po
 
 def make_debris_disk(
     N: int,
-    inclination: float = 0.0,
+    rotate_x: float = 0.0,
+    rotate_y: float = 0.0,
+    rotate_z: float = 0.0,
     center_mass: ScalarQuantity = 1.81e21 | units.kg,
     total_disk_mass_ratio: float = 1e-12,
     seed: int = 42,
@@ -163,9 +179,13 @@ def make_debris_disk(
     ----
     N : int
         Number of particles in the debris disk.
-    inclination : float, optional, default=0.0
-        Inclination of the debris disk **in radians**. 
-    center_mass : ScalarQuantity, optional, default=1.81e21 | units.kg
+    rotate_x : float, default=0.0
+        Rotation angle around the x-axis **in radians**.
+    rotate_y : float, default=0.0
+        Rotation angle around the y-axis **in radians**.
+    rotate_z : float, default=0.0
+        Rotation angle around the z-axis **in radians**.
+    center_mass : ScalarQuantity, default=1.81e21 | units.kg
         Mass of the central body around which the debris disk is created.
         Default is Iapetus's mass.
     total_disk_mass_ratio : float, optional, default=1e-12
@@ -222,8 +242,8 @@ def make_debris_disk(
     debris_disk_particle_set.vy = v * np.cos(theta)
     debris_disk_particle_set.vz = 0 | units.kms
 
-    # Rotate around the x-axis (for now)
-    debris_disk_particle_set.rotate(inclination, 0.0, 0.0)
+    # Add disk inclination
+    debris_disk_particle_set.rotate(rotate_x, rotate_y, rotate_z)
 
     if not test_particles: debris_disk_particle_set.move_to_center()
     casefold_and_replace_bytes(debris_disk_particle_set)

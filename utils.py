@@ -2,7 +2,21 @@
 Helper functions.
 
 Authors: Qiushi Chris Tian
-Updated: 2026-12-07
+Updated: 2026-12-08
+
+Copyright 2026 Ankita Dasgupta, Audrey Whitmer, and Qiushi Tian
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
 """
 
 import contextlib
@@ -24,7 +38,8 @@ from amuse.datamodel import (
     AbstractParticleSet,
     Particle,
     Particles,
-    ParticlesSubset
+    ParticlesSubset,
+    ParticleInformationChannel
 )
 from amuse.ext.orbital_elements import get_orbital_elements_from_binary
 from amuse.io import read_set_from_file
@@ -36,6 +51,7 @@ from deps import pbar
 
 __all__ = [
     'AMUSE_ZERO_JD',
+    'CHANNEL_OR_TUPLE_TYPE',
     'casefold_and_replace_bytes',
     'get_abs_jd',
     'get_delta_jd',
@@ -55,7 +71,8 @@ __all__ = [
 
 # See `amuse.ext.solarsystem.get_sun_and_planets`
 AMUSE_ZERO_JD: ScalarQuantity = 2457099.500000000 | units.day
-
+CHANNEL_OR_TUPLE_TYPE = \
+    ParticleInformationChannel | tuple[ParticleInformationChannel]
 
 def casefold_and_replace_bytes(
     particles: Particles,

@@ -2,14 +2,29 @@
 The single file you need to run to make all outputs.
 
 Authors: Qiushi Chris Tian, Audrey Whitmer
-Updated: 2026-12-07
+Updated: 2026-12-08
+
+Copyright 2026 Ankita Dasgupta, Audrey Whitmer, and Qiushi Tian
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
 """
 
+import logging
 from pathlib import Path
 import sys
 import time
 
-# import astropy
+import astropy
 import numpy as np
 import matplotlib
 
@@ -19,7 +34,7 @@ from amuse.community.ph4 import Ph4
 from amuse.support.exceptions import CodeException
 from amuse.units import units
 
-from evolution import evolve_gravity, evolve_with_stopping_condition
+from evolution import evolve_gravity, evolve_with_stopping_condition_debug
 from initialization import (
     add_particles_centered_on,
     make_bridge,
@@ -39,18 +54,18 @@ from utils import (
 
 SAVE_DIR = Path('output/')
 
-N_DEBRIS = 2000
+N_DEBRIS = 1000
 INCLINATION = 45
 DURATION = 50 | units.yr
-N_FRAMES = 200
-N_WORKERS = 16  # Only affects the Iapetian solver
+N_FRAMES = 150
+N_WORKERS = 4  # Only affects the Iapetian solver
 INFALL_DETECTION = True
 USE_BRIDGE = True
 BRIDGE_TIMESTEP = 2 | units.day
 TEST_PARTICLES = True
 GPU = False
 GPU_ID = -1
-VERBOSITY = 3
+# EVOLVABLE_FOR_PARTICLES = False
 
 bridge_timestep_str = \
     f'_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}' \
@@ -65,39 +80,61 @@ SAVE_NAME = f'{'tstp' if TEST_PARTICLES else 'mass'}' \
     + ('_ph4ph4' if USE_BRIDGE else '_1ph4') \
     + bridge_timestep_str \
     + ('_gpu' if GPU else '') \
-    + f'_{N_WORKERS}worker'
+    + (f'_{N_WORKERS}worker' if N_WORKERS else '')
 
 
 if __name__ == '__main__':
-    print(
-        f'Python {sys.version.split(' | ')[0]}, AMUSE {amuse.__version__}, '
-        # f'Astropy {astropy.__version__}, '
-        f'Matplotlib {matplotlib.__version__}, Numpy {np.__version__}',
-        end='\n\n'
+    save_dir = handle_exist_mkdir(
+        SAVE_DIR / SAVE_NAME,
+        'Saving dir',
+        remove_for_overwrite=True
     )
 
-    print_cyan(
-        "Iapetus AMUSE Planetary Evolution and "
+    logging.basicConfig(
+        filename=save_dir / 'iapetus.log',
+        format='%(asctime)s\t%(levelname)s\t%(name)s\t%(message)s',
+        level=0
+    )  # TODO split into amuse.log and iapetus.log
+    logger = logging.getLogger(__name__)
+
+    ver_info = f'Python {sys.version.split(' | ')[0]}, ' \
+        f'AMUSE {amuse.__version__}, ' \
+        f'Astropy {astropy.__version__}, ' \
+        f'Matplotlib {matplotlib.__version__}, ' \
+        f'Numpy {np.__version__}'
+
+    print(ver_info, end='\n\n')
+    for line in ver_info.splitlines(): logger.info(line)
+
+    proj_title = "Iapetus AMUSE Planetary Evolution and " \
         "Terrestrial Uniqueness Simulation (IAPETUS)"
-    )
-    print('  by Ankita Dasgupta, Audrey Whitmer, and Qiushi Chris Tian', end='\n\n')
+    authors = '  by Ankita Dasgupta, Audrey Whitmer, and Qiushi Chris Tian'
+    print_cyan(proj_title)
+    print(authors, end='\n\n')
+    logger.info(proj_title)
+    logger.info(authors)
 
     print_green('----- Simulation Parameters -----')
-    print(f'Number of Iapetian solver workers: {N_WORKERS}')
-    print(f'Number of debris particles: {N_DEBRIS}')
-    print(f'Debris disk inclination: {INCLINATION} degrees')
-    print(f'Simulation duration: {DURATION}')
-    print(f'Number of frames: {N_FRAMES}')
-    print(f'Debris infall handling: {INFALL_DETECTION}')
-    print(f'Bridge timestep: {BRIDGE_TIMESTEP}')
-    if TEST_PARTICLES:
-        print("Particles: test particles without mass")
-    else:
-        print("Particles: real particles with mass")
-    print(f'Attempt to save to: {SAVE_DIR / SAVE_NAME}')
-    print(f'Verbosity: {VERBOSITY}')
+
+    simu_params = f'Number of debris particles: {N_DEBRIS}\n' \
+        f'Debris disk inclination: {INCLINATION} degrees\n' \
+        f'Simulation duration: {DURATION}\n' \
+        f'Number of frames: {N_FRAMES}\n' \
+        f'Debris infall handling: {INFALL_DETECTION}\n' \
+        f'Bridge timestep: {BRIDGE_TIMESTEP}\n' \
+        f'Test particles: {TEST_PARTICLES}\n' \
+        f'GPU: {GPU}\n' \
+        f'GPU ID: {GPU_ID}\n' \
+        f'Saving to: {save_dir}\n' \
+        + (f'Number of Iapetian solver workers: {N_WORKERS}\n' if N_WORKERS else '')
+    print(simu_params)
+    for line in simu_params.splitlines(): logger.info(line)
 
     print_green('\n----- Initialization -----')
+
+    rotate_x = np.deg2rad(INCLINATION)
+    rotate_y = np.deg2rad(0)
+    rotate_z = np.deg2rad(0)
 
     with spinner('Creating Iapetus system'):
         system = make_system_anki(
@@ -109,7 +146,9 @@ if __name__ == '__main__':
         )
         debris_disk = make_debris_disk(
             N_DEBRIS,
-            inclination=np.deg2rad(INCLINATION),
+            rotate_x = rotate_x,
+            rotate_y = rotate_y,
+            rotate_z = rotate_z,
             test_particles=TEST_PARTICLES
         )
         add_particles_centered_on(system, 'iapetus', debris_disk)
@@ -143,13 +182,10 @@ if __name__ == '__main__':
                 detector = iapetian_solver.stopping_conditions.collision_detection
                 detector.enable()
         
-        print('solar solver parameters')
-        print('-----------------------')
-        print(solar_solver.parameters)
-        print()
-        print('iapetian solver parameters')
-        print('--------------------------')
-        print(iapetian_solver.parameters)
+        with open(save_dir / 'solar_solver_params.txt', 'w') as f:
+            f.write(str(solar_solver.parameters))
+        with open(save_dir / 'iapetian_solver_params.txt', 'w') as f:
+            f.write(str(iapetian_solver.parameters))
 
         bridged_gravity = make_bridge(solar_solver, iapetian_solver, BRIDGE_TIMESTEP)
 
@@ -173,23 +209,11 @@ if __name__ == '__main__':
 
     print_green('\n----- Evolving -----')
 
-    save_dir = handle_exist_mkdir(
-        SAVE_DIR / SAVE_NAME,
-        'particle set saving dir',
-        remove_for_overwrite=True
-    )
-    print(f'Saving particle set files to: {save_dir}')
-
-    if INFALL_DETECTION:
-        table_path = handle_exist_mkdir(
-            save_dir / 'collision_table.ecsv',
-            'collision table saving path'
-        )
-        print(f'Saving collision table to: {table_path}')
+    print(f'Saving outputs to: {save_dir}')
 
     if USE_BRIDGE:
         if INFALL_DETECTION:
-            particle_set_list, collision_table = evolve_with_stopping_condition(
+            particle_set_list, collision_table = evolve_with_stopping_condition_debug(
                 bridged_gravity,
                 system,
                 (channels['solar_to_particles'], channels['iapetian_to_particles']),
@@ -198,8 +222,7 @@ if __name__ == '__main__':
                 n_frames=N_FRAMES,
                 stopping_condition=detector,
                 save_dir=save_dir,
-                collision_table_path=table_path,
-                verbosity=VERBOSITY
+                # evolvable_for_particles=iapetian_solver if EVOLVABLE_FOR_PARTICLES else None
             )
         else:
             particle_set_list = evolve_gravity(
@@ -215,7 +238,7 @@ if __name__ == '__main__':
             )
     else:
         if INFALL_DETECTION:
-            particle_set_list, collision_table = evolve_with_stopping_condition(
+            particle_set_list, collision_table = evolve_with_stopping_condition_debug(
                 solver,
                 system,
                 [channels['gravity_to_particles']],
@@ -223,9 +246,7 @@ if __name__ == '__main__':
                 duration=DURATION,
                 n_frames=N_FRAMES,
                 stopping_condition=detector,
-                save_dir=save_dir,
-                collision_table_path=table_path,
-                verbosity=VERBOSITY
+                save_dir=save_dir
             )
         else:
             particle_set_list = evolve_gravity(
@@ -241,14 +262,13 @@ if __name__ == '__main__':
             )
     
     if INFALL_DETECTION:
-        collision_table.write(table_path, overwrite=True)
+        collision_table.meta['rotate_x'] = rotate_x * astropy.units.rad
+        collision_table.meta['rotate_y'] = rotate_y * astropy.units.rad
+        collision_table.meta['rotate_z'] = rotate_z * astropy.units.rad
+        collision_table.write(save_dir / 'infall_table.ecsv', overwrite=True)
+        print(f'Infall table saved to: {save_dir / "infall_table.ecsv"}')
 
     print_green('\n----- Visualization -----')
-
-    movie_path = handle_exist_mkdir(
-        save_dir / 'tripane.mp4',
-        'movie saving path'
-    )
 
     # animate_3d(
     #     particle_set_list,
@@ -258,9 +278,10 @@ if __name__ == '__main__':
 
     tripane_celluloid(
         particle_set_list,
-        movie_path,
+        save_dir / 'tripane.mp4',
         fps=18
     )
+    print(f'Tripane animation saved to: {save_dir / "tripane.mp4"}')
 
     # try:
     #     bridged_gravity.stop()
