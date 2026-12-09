@@ -1,7 +1,7 @@
 """
 Initialize the AMUSE simulation.
 
-Authors: Ankita Dasgupta, Qiushi Chris Tian, Audrey Whitmer
+Authors: Ankita Dasgupta, Qiushi Chris Tian, Audrey Whitmer, Elko Gerville-Reache
 Updated: 2026-12-01
 """
 
@@ -84,7 +84,7 @@ def make_system(jd: ScalarQuantity = 2457099.5 | units.day) -> Particles:
 
 def make_system_anki(  # TODO if not add_particles_centered_on then iapetus's pos and vel are all nans?
     sun_mass: ScalarQuantity = 1 | units.MSun,
-    saturn_mass: ScalarQuantity = 5.683e26 | units.kg,
+    saturn_mass: ScalarQuantity = 5.683e27 | units.kg,
     iapetus_mass: ScalarQuantity = 1.81e21 | units.kg,
     sun_saturn_distance: ScalarQuantity = 9.5 | units.au,
     saturn_iapetus_distance: ScalarQuantity = 3.56e6 | units.km
