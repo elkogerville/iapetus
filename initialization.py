@@ -293,7 +293,7 @@ def make_solver_and_channel(
     channel_name: str | None = None,
     conv_1: ScalarQuantity | None = None,
     conv_2: ScalarQuantity | None = None,
-    # n_workers: int = 8,
+    params: dict[str, Any] = {},
     **kwargs
 ) -> tuple[object, dict[str, ParticleInformationChannel]] | object:
     """
@@ -315,8 +315,8 @@ def make_solver_and_channel(
     conv_2 : ScalarQuantity, optional, default=None
         The second conversion factor.
         If None, use `np.mean(particles.position.lengths())`.
-    n_workers : int, optional, default=8
-        The number of workers to use for the solver.
+    params : dict[str, Any], default={}
+        Setting for the code.parameters.
     **kwargs
         Additional keyword arguments to pass to the solver class constructor.
 
@@ -370,6 +370,9 @@ def make_solver_and_channel(
         channel_dict, f'{channel_name}_to_particles',
         solver.particles.new_channel_to(particles)
     )
+
+    for key, value in params.items():
+        setattr(solver.parameters, key, value)
 
     return (solver, converter, channel_dict) if channel_created else (solver, converter)
 

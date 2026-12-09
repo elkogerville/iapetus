@@ -29,11 +29,12 @@ import numpy as np
 import matplotlib
 
 import amuse
-# from amuse.community.huayno import Huayno
+from amuse.community.huayno import Huayno
 from amuse.community.ph4 import Ph4
-from amuse.ext.composition_methods import SPLIT_4TH_S_M4
+from amuse.community.symple import Symple
+# from amuse.ext.composition_methods import SPLIT_4TH_S_M4
 from amuse.support.exceptions import CodeException
-from amuse.units import units
+from amuse.units import units, constants
 
 from evolution import evolve_gravity, evolve_with_stopping_condition
 from initialization import (
@@ -46,6 +47,7 @@ from initialization import (
 from plotting import tripane_celluloid, tripane_frame
 from utils import (
     get_index_from_name,
+    get_orbit,
     handle_exist_mkdir,
     print_cyan,
     print_green,
@@ -54,7 +56,9 @@ from utils import (
 
 
 SAVE_DIR = Path('output/')
+SOLVER_DICT = {'Ph4': Ph4, 'Symple': Symple, 'Huayno': Huayno}
 
+SOLAR_SOLVER_NAME, IAPETIAN_SOLVER_NAME = 'Ph4', 'Symple'
 N_DEBRIS = 1000
 INCLINATION = 45
 DURATION = 25 | units.yr
@@ -62,14 +66,15 @@ N_FRAMES = 100
 N_WORKERS = None  # Only affects the Iapetian solver
 INFALL_DETECTION = True
 USE_BRIDGE = True
-BRIDGE_TIMESTEP = 5 | units.hour
+BRIDGE_TIMESTEP = 1 | units.day
 BRIDGE_THREADING = None
 BRIDGE_METHOD = None  # SPLIT_4TH_S_M4
-IAPETIAN_TIMESTEP_PARAM = 0.05
+IAPETIAN_TIMESTEP_FRACTION = 50  # symple
+IAPETIAN_TIMESTEP_PARAM = None  # 0.05 ph4
 TEST_PARTICLES = True
 EXPLICIT_SYNC = False
 GPU = False
-GPU_ID = -1
+GPU_ID = None  # -1
 NONSTOP = True
 
 bridge_timestep_str = \
@@ -83,10 +88,11 @@ SAVE_NAME = f'{'tstp' if TEST_PARTICLES else 'mass'}' \
     f'_{N_FRAMES}f' \
     f'_nworker{N_WORKERS}' \
     + ('_infall-handled' if INFALL_DETECTION else '') \
-    + ('_ph4ph4' if USE_BRIDGE else '_1ph4') \
+    + (f'_{SOLAR_SOLVER_NAME}{IAPETIAN_SOLVER_NAME}' if USE_BRIDGE else f'_{IAPETIAN_SOLVER_NAME}') \
     + bridge_timestep_str \
-    + (f'_brdgThr{BRIDGE_THREADING}' if BRIDGE_THREADING is not None else '') \
+    + (f'_bdgThr{BRIDGE_THREADING}' if BRIDGE_THREADING is not None else '') \
     + (f'_{BRIDGE_METHOD.__qualname__}' if BRIDGE_METHOD is not None else '') \
+    + (f'_iap-tsf{IAPETIAN_TIMESTEP_FRACTION}' if IAPETIAN_TIMESTEP_FRACTION is not None else '') \
     + (f'_iap-tsp{str(IAPETIAN_TIMESTEP_PARAM).replace('.', 'p')}' if IAPETIAN_TIMESTEP_PARAM is not None else '') \
     + ('_explicit-sync' if EXPLICIT_SYNC else '') \
     + ('_gpu' if GPU else '')
@@ -130,9 +136,11 @@ if __name__ == '__main__':
         f'Simulation duration: {DURATION}\n' \
         f'Number of frames: {N_FRAMES}\n' \
         f'Debris infall handling: {INFALL_DETECTION}\n' \
+        f'Solver(s): {(SOLAR_SOLVER_NAME + " and " if USE_BRIDGE else "")}{IAPETIAN_SOLVER_NAME}\n' \
         f'Bridge timestep: {BRIDGE_TIMESTEP}\n' \
         f'Bridge threading: {BRIDGE_THREADING}\n' \
         f'Bridge method: {BRIDGE_METHOD}\n' \
+        f'Iapetian timestep (fraction of orbital period): {IAPETIAN_TIMESTEP_FRACTION}\n' \
         f'Iapetian timestep_parameter: {IAPETIAN_TIMESTEP_PARAM}\n' \
         f'Explicit sync: {EXPLICIT_SYNC}\n' \
         f'Test particles: {TEST_PARTICLES}\n' \
@@ -165,6 +173,15 @@ if __name__ == '__main__':
             test_particles=TEST_PARTICLES
         )
         add_particles_centered_on(system, 'iapetus', debris_disk)
+
+        iapetus_orbit_dict = get_orbit(system, 'iapetus')
+        iapetus_orbital_period = (
+            2 * np.pi * (
+                iapetus_orbit_dict['semi_major_axis'] ** 3 / (
+                    constants.G * (system[1].mass + system[2].mass)
+                )
+            ).sqrt()
+        )
     
     if USE_BRIDGE:
         iapetus_index = get_index_from_name(system, 'iapetus')
@@ -181,16 +198,22 @@ if __name__ == '__main__':
             kwargs['mode'] = 'gpu'
         if N_WORKERS:
             kwargs['number_of_workers'] = N_WORKERS
+
+        solver_params = {}
+        if IAPETIAN_TIMESTEP_FRACTION is not None:
+            solver_params['timestep'] = iapetus_orbital_period / IAPETIAN_TIMESTEP_FRACTION  # Symple
+        if IAPETIAN_TIMESTEP_PARAM is not None:
+            solver_params['timestep_parameter'] = IAPETIAN_TIMESTEP_PARAM
+
         with spinner('Initializing Iapetian system solver'):
             iapetian_solver, iapetian_converter = make_solver_and_channel(
-                Ph4,
+                Symple,
                 system[iapetus_index :],
                 channel_dict=channels,
                 channel_name='iapetian',
+                # params=solver_params,
                 **kwargs
             )
-            if IAPETIAN_TIMESTEP_PARAM is not None:
-                iapetian_solver.parameters.timestep_parameter = IAPETIAN_TIMESTEP_PARAM
             if GPU_ID is not None:
                 iapetian_solver.parameters.gpu_id = GPU_ID
             if INFALL_DETECTION:
@@ -284,6 +307,9 @@ if __name__ == '__main__':
         collision_table.meta['rotate_z'] = rotate_z * astropy.units.rad
         collision_table.write(save_dir / 'infall_table.ecsv', overwrite=True)
         print(f'Infall table saved to: {save_dir / "infall_table.ecsv"}')
+    
+    logger.info('----- End of Simulation -----')
+    logger.info(f'Saving directory: {save_dir}')
 
     print_green('\n----- Visualization -----')
 
