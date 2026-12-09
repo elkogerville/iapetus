@@ -31,10 +31,11 @@ import matplotlib
 import amuse
 # from amuse.community.huayno import Huayno
 from amuse.community.ph4 import Ph4
+from amuse.ext.composition_methods import SPLIT_4TH_S_M4
 from amuse.support.exceptions import CodeException
 from amuse.units import units
 
-from evolution import evolve_gravity, evolve_with_stopping_condition_debug
+from evolution import evolve_gravity, evolve_with_stopping_condition
 from initialization import (
     add_particles_centered_on,
     make_bridge,
@@ -56,16 +57,20 @@ SAVE_DIR = Path('output/')
 
 N_DEBRIS = 1000
 INCLINATION = 45
-DURATION = 50 | units.yr
-N_FRAMES = 150
-N_WORKERS = 4  # Only affects the Iapetian solver
+DURATION = 25 | units.yr
+N_FRAMES = 100
+N_WORKERS = None  # Only affects the Iapetian solver
 INFALL_DETECTION = True
 USE_BRIDGE = True
-BRIDGE_TIMESTEP = 2 | units.day
+BRIDGE_TIMESTEP = 5 | units.hour
+BRIDGE_THREADING = None
+BRIDGE_METHOD = None  # SPLIT_4TH_S_M4
+IAPETIAN_TIMESTEP_PARAM = 0.05
 TEST_PARTICLES = True
+EXPLICIT_SYNC = False
 GPU = False
 GPU_ID = -1
-# EVOLVABLE_FOR_PARTICLES = False
+NONSTOP = True
 
 bridge_timestep_str = \
     f'_bt{round(BRIDGE_TIMESTEP.number)}{BRIDGE_TIMESTEP.unit}' \
@@ -76,11 +81,15 @@ SAVE_NAME = f'{'tstp' if TEST_PARTICLES else 'mass'}' \
     f'_{round(DURATION.number)}{DURATION.unit}' \
     f'_{round(INCLINATION)}deg' \
     f'_{N_FRAMES}f' \
+    f'_nworker{N_WORKERS}' \
     + ('_infall-handled' if INFALL_DETECTION else '') \
     + ('_ph4ph4' if USE_BRIDGE else '_1ph4') \
     + bridge_timestep_str \
-    + ('_gpu' if GPU else '') \
-    + (f'_{N_WORKERS}worker' if N_WORKERS else '')
+    + (f'_brdgThr{BRIDGE_THREADING}' if BRIDGE_THREADING is not None else '') \
+    + (f'_{BRIDGE_METHOD.__qualname__}' if BRIDGE_METHOD is not None else '') \
+    + (f'_iap-tsp{str(IAPETIAN_TIMESTEP_PARAM).replace('.', 'p')}' if IAPETIAN_TIMESTEP_PARAM is not None else '') \
+    + ('_explicit-sync' if EXPLICIT_SYNC else '') \
+    + ('_gpu' if GPU else '')
 
 
 if __name__ == '__main__':
@@ -122,11 +131,15 @@ if __name__ == '__main__':
         f'Number of frames: {N_FRAMES}\n' \
         f'Debris infall handling: {INFALL_DETECTION}\n' \
         f'Bridge timestep: {BRIDGE_TIMESTEP}\n' \
+        f'Bridge threading: {BRIDGE_THREADING}\n' \
+        f'Bridge method: {BRIDGE_METHOD}\n' \
+        f'Iapetian timestep_parameter: {IAPETIAN_TIMESTEP_PARAM}\n' \
+        f'Explicit sync: {EXPLICIT_SYNC}\n' \
         f'Test particles: {TEST_PARTICLES}\n' \
         f'GPU: {GPU}\n' \
         f'GPU ID: {GPU_ID}\n' \
         f'Saving to: {save_dir}\n' \
-        + (f'Number of Iapetian solver workers: {N_WORKERS}\n' if N_WORKERS else '')
+        f'Number of Iapetian solver workers: {N_WORKERS}\n'
     print(simu_params)
     for line in simu_params.splitlines(): logger.info(line)
 
@@ -176,18 +189,22 @@ if __name__ == '__main__':
                 channel_name='iapetian',
                 **kwargs
             )
+            if IAPETIAN_TIMESTEP_PARAM is not None:
+                iapetian_solver.parameters.timestep_parameter = IAPETIAN_TIMESTEP_PARAM
             if GPU_ID is not None:
                 iapetian_solver.parameters.gpu_id = GPU_ID
             if INFALL_DETECTION:
                 detector = iapetian_solver.stopping_conditions.collision_detection
                 detector.enable()
-        
-        with open(save_dir / 'solar_solver_params.txt', 'w') as f:
-            f.write(str(solar_solver.parameters))
-        with open(save_dir / 'iapetian_solver_params.txt', 'w') as f:
-            f.write(str(iapetian_solver.parameters))
 
-        bridged_gravity = make_bridge(solar_solver, iapetian_solver, BRIDGE_TIMESTEP)
+        bridge_kws = {}
+        if BRIDGE_THREADING is not None:
+            bridge_kws['use_threading'] = BRIDGE_THREADING
+        if BRIDGE_METHOD is not None:
+            bridge_kws['method'] = BRIDGE_METHOD
+        bridged_gravity = make_bridge(
+            solar_solver, iapetian_solver, BRIDGE_TIMESTEP, **bridge_kws
+        )
 
     else:
         with spinner('Initializing (the only) solver'):
@@ -202,18 +219,13 @@ if __name__ == '__main__':
                 detector = solver.stopping_conditions.collision_detection
                 detector.enable()
 
-        print()
-        print('the only solver parameters')
-        print('-----------------------')
-        print(solver.parameters)
-
     print_green('\n----- Evolving -----')
 
     print(f'Saving outputs to: {save_dir}')
 
     if USE_BRIDGE:
         if INFALL_DETECTION:
-            particle_set_list, collision_table = evolve_with_stopping_condition_debug(
+            particle_set_list, collision_table = evolve_with_stopping_condition(
                 bridged_gravity,
                 system,
                 (channels['solar_to_particles'], channels['iapetian_to_particles']),
@@ -222,7 +234,9 @@ if __name__ == '__main__':
                 n_frames=N_FRAMES,
                 stopping_condition=detector,
                 save_dir=save_dir,
-                # evolvable_for_particles=iapetian_solver if EVOLVABLE_FOR_PARTICLES else None
+                code_dict={'solar': solar_solver, 'iapetian': iapetian_solver},
+                explicit_sync=EXPLICIT_SYNC,
+                nonstop=NONSTOP
             )
         else:
             particle_set_list = evolve_gravity(
@@ -234,11 +248,11 @@ if __name__ == '__main__':
                 n_frames=N_FRAMES,
                 detect_collision=False,
                 save_dir=save_dir,
-                # nonstop=True  ### TODO dev
+                nonstop=NONSTOP
             )
     else:
         if INFALL_DETECTION:
-            particle_set_list, collision_table = evolve_with_stopping_condition_debug(
+            particle_set_list, collision_table = evolve_with_stopping_condition(
                 solver,
                 system,
                 [channels['gravity_to_particles']],
@@ -246,7 +260,10 @@ if __name__ == '__main__':
                 duration=DURATION,
                 n_frames=N_FRAMES,
                 stopping_condition=detector,
-                save_dir=save_dir
+                save_dir=save_dir,
+                code_dict={'only': solver},
+                explicit_sync=EXPLICIT_SYNC,
+                nonstop=NONSTOP
             )
         else:
             particle_set_list = evolve_gravity(
@@ -258,7 +275,7 @@ if __name__ == '__main__':
                 n_frames=N_FRAMES,
                 detect_collision=False,
                 save_dir=save_dir,
-                # nonstop=True  ### TODO dev
+                nonstop=NONSTOP
             )
     
     if INFALL_DETECTION:
@@ -289,3 +306,6 @@ if __name__ == '__main__':
     #     print('AMUSE code threw an exception. Waiting for 5 seconds before retrying...')
     #     time.sleep(5)
     #     bridged_gravity.stop()
+
+    logger.info('End of `main.py` reached')
+    print_green('\n----- Simulation concluded! -----')

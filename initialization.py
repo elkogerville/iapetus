@@ -377,24 +377,35 @@ def make_solver_and_channel(
 def make_bridge(
     code_1: CommonCode,
     code_2: CommonCode,
-    timestep: ScalarQuantity | None = None
-):
+    timestep: ScalarQuantity | None = None,
+    **bridge_kws
+) -> Bridge:
     """
     Make a bridge between two codes.
 
-    Args:
-        code_1: The first code
-        code_2: The second code
+    Parameters
+    ----------
+    code_1 : :class:`~amuse.community.common_code.CommonCode`
+        The first code.
+    code_2 : :class:`~amuse.community.common_code.CommonCode`
+        The second code.
+    timestep : :class:`~amuse.units.units.ScalarQuantity` | None, default=None
+        The timestep to use for the bridge.
+    **bridge_kws
+        Additional keyword arguments to pass to the
+        :class:`~amuse.core.bridge.Bridge` constructor.
 
-    Returns:
-        The bridge
+    Returns
+    -------
+    my_bridge : :class:`~amuse.core.bridge.Bridge`
+        The bridge between code_1 and code_2.
     """
     # ph4 doesn't respect bridge timestep unless force_sync (thanks, Erwan!)
     for code in [code_1, code_2]:
         if isinstance(code, Ph4):
             code.parameters.force_sync = 1  
 
-    my_bridge = Bridge()
+    my_bridge = Bridge(**bridge_kws)
     my_bridge.add_system(code_1, (code_2,))
     my_bridge.add_system(code_2, (code_1,))
 

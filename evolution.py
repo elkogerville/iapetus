@@ -193,8 +193,9 @@ def evolve_with_stopping_condition(
     n_frames: int = 100,
     stopping_condition: StoppingCondition = None,
     save_dir: Path | str = '',
-    nonstop: bool = False,
-    evolvable_for_particles=None
+    code_dict: dict = None,
+    explicit_sync: bool = False,
+    nonstop: bool = False
 ) -> tuple[list[Particles], QTable]:
     """
     Evolve gravity for a certain duration, with `n_frames` diagnostic
@@ -220,6 +221,11 @@ def evolve_with_stopping_condition(
         Number of frames
     save_dir : Path or str, optional
         Directory to save particle sets
+    code_dict : dict, optional
+        Dictionary of codes to save parameters from. Keys of the dictionary
+        will be the keys in the saved filenames.
+    explicitiy_sync : bool, default=False
+        Whether to explicitly sync the codes
     nonstop : bool, default=False
         CAUTION! If True, workers are not stopped after finishing
     
@@ -260,6 +266,9 @@ def evolve_with_stopping_condition(
     
     try:
         for simulation_time in pbar(timesteps):
+            # if explicit_sync:
+            #     gravity.synchronize_model()
+
             gravity.evolve_model(simulation_time)
             for c in gravity_to_particles_channels: c.copy()
 
@@ -272,9 +281,10 @@ def evolve_with_stopping_condition(
                 channels_to_framework=gravity_to_particles_channels,
                 table=collision_table,
                 save_dir=save_dir,
-                metadata_conflicts='error',
-                evolvable_for_particles=evolvable_for_particles
+                metadata_conflicts='error'
             )
+            if explicit_sync:
+                gravity.synchronize_model()
 
             for c in particles_to_gravity_channels: c.copy()
 
@@ -283,13 +293,26 @@ def evolve_with_stopping_condition(
             particle_set_list.append(this_particle_set)
             if save_dir:
                 this_filename_time = gravity.model_time.value_in(filename_unit)
-                filename = 'particles_'
-                filename += f'{this_filename_time:.0f}'.rjust(max_len, '0')
-                filename += f'{filename_unit_str}'
+                this_filename_time = f'{this_filename_time:.0f}'.rjust(
+                    max_len, '0'
+                )
+                this_filename_time += filename_unit_str
+                filename = 'particles_' + this_filename_time
                 write_set_to_file(
                     this_particle_set,
                     (particle_set_dir / filename).with_suffix('.amuse')
                 )
+            if code_dict:
+                for key, code in code_dict.items():
+                    stem_name = f'{key}_parameters'
+                    code_params_dir = save_dir / stem_name
+                    code_params_dir.mkdir(exist_ok=True)
+                    with open(
+                        code_params_dir / \
+                            f'{stem_name}_{this_filename_time}.txt',
+                        'w'
+                    ) as f:
+                        f.write(str(code.parameters))  # TODO also dump model time here
 
     except KeyboardInterrupt:
         print()
