@@ -61,16 +61,16 @@ SOLVER_DICT = {'Ph4': Ph4, 'Symple': Symple, 'Huayno': Huayno}
 SOLAR_SOLVER_NAME, IAPETIAN_SOLVER_NAME = 'Ph4', 'Symple'
 N_DEBRIS = 1000
 INCLINATION = 45
-DURATION = 25 | units.yr
-N_FRAMES = 100
+DURATION = 200 | units.yr
+N_FRAMES = 1000
 N_WORKERS = None  # Only affects the Iapetian solver
 INFALL_DETECTION = True
 USE_BRIDGE = True
-BRIDGE_TIMESTEP = 1 | units.day
+BRIDGE_TIMESTEP = 12 | units.hour
 BRIDGE_THREADING = None
 BRIDGE_METHOD = None  # SPLIT_4TH_S_M4
-IAPETIAN_TIMESTEP_FRACTION = 50  # symple
-IAPETIAN_TIMESTEP_PARAM = None  # 0.05 ph4
+IAPETIAN_TIMESTEP_FRACTION = None  # 50  # symple
+IAPETIAN_TIMESTEP_PARAM = None  # 0.05  # ph4
 TEST_PARTICLES = True
 EXPLICIT_SYNC = False
 GPU = False
@@ -188,7 +188,7 @@ if __name__ == '__main__':
 
         with spinner('Initializing solar system solver'):
             solar_solver, solar_converter, channels = make_solver_and_channel(
-                Ph4,
+                SOLVER_DICT[SOLAR_SOLVER_NAME],
                 system[: iapetus_index],
                 channel_name='solar',
             )
@@ -207,11 +207,11 @@ if __name__ == '__main__':
 
         with spinner('Initializing Iapetian system solver'):
             iapetian_solver, iapetian_converter = make_solver_and_channel(
-                Symple,
+                SOLVER_DICT[IAPETIAN_SOLVER_NAME],
                 system[iapetus_index :],
                 channel_dict=channels,
                 channel_name='iapetian',
-                # params=solver_params,
+                params=solver_params,
                 **kwargs
             )
             if GPU_ID is not None:
@@ -232,10 +232,12 @@ if __name__ == '__main__':
     else:
         with spinner('Initializing (the only) solver'):
             solver, converter, channels = make_solver_and_channel(
-                Ph4, system, channel_name='gravity',
+                SOLVER_DICT[IAPETIAN_SOLVER_NAME],
+                system,
+                channel_name='gravity',
+                params=solver_params,
                 **({'mode': 'gpu'} if GPU else {})
             )
-            # solver.parameters.timestep = BRIDGE_TIMESTEP
             if GPU_ID is not None:
                 solver.parameters.gpu_id = GPU_ID
             if INFALL_DETECTION:
@@ -305,10 +307,29 @@ if __name__ == '__main__':
         collision_table.meta['rotate_x'] = rotate_x * astropy.units.rad
         collision_table.meta['rotate_y'] = rotate_y * astropy.units.rad
         collision_table.meta['rotate_z'] = rotate_z * astropy.units.rad
+        collision_table.meta['config_dict'] = dict(
+            N_DEBRIS=N_DEBRIS,
+            INCLINATION=INCLINATION,
+            DURATION=DURATION,
+            N_FRAMES=N_FRAMES,
+            INFALL_DETECTION=INFALL_DETECTION,
+            SOLAR_SOLVER_NAME=SOLAR_SOLVER_NAME,
+            IAPETIAN_SOLVER_NAME=IAPETIAN_SOLVER_NAME,
+            BRIDGE_TIMESTEP=BRIDGE_TIMESTEP,
+            BRIDGE_THREADING=BRIDGE_THREADING,
+            BRIDGE_METHOD=BRIDGE_METHOD,
+            IAPETIAN_TIMESTEP_FRACTION=IAPETIAN_TIMESTEP_FRACTION,
+            IAPETIAN_TIMESTEP_PARAM=IAPETIAN_TIMESTEP_PARAM,
+            EXPLICIT_SYNC=EXPLICIT_SYNC,
+            TEST_PARTICLES=TEST_PARTICLES,
+            GPU=GPU,
+            GPU_ID=GPU_ID,
+            N_WORKERS=N_WORKERS,
+        )
         collision_table.write(save_dir / 'infall_table.ecsv', overwrite=True)
         print(f'Infall table saved to: {save_dir / "infall_table.ecsv"}')
     
-    logger.info('----- End of Simulation -----')
+    logger.info('----- End of simulation reached -----')
     logger.info(f'Saving directory: {save_dir}')
 
     print_green('\n----- Visualization -----')
@@ -322,6 +343,7 @@ if __name__ == '__main__':
     tripane_celluloid(
         particle_set_list,
         save_dir / 'tripane.mp4',
+        skip=max(1, N_FRAMES // 200),
         fps=18
     )
     print(f'Tripane animation saved to: {save_dir / "tripane.mp4"}')
@@ -334,4 +356,4 @@ if __name__ == '__main__':
     #     bridged_gravity.stop()
 
     logger.info('End of `main.py` reached')
-    print_green('\n----- Simulation concluded! -----')
+    print_green('\nDone!')

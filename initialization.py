@@ -289,6 +289,7 @@ def add_particles_centered_on(
 def make_solver_and_channel(
     code: Callable,
     particles: Particles,
+    *,
     channel_dict: dict | None = None,
     channel_name: str | None = None,
     conv_1: ScalarQuantity | None = None,
