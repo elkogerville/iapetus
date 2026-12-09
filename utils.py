@@ -29,7 +29,7 @@ from amuse.datamodel import (
 from amuse.ext.orbital_elements import get_orbital_elements_from_binary
 from amuse.io import read_set_from_file
 from amuse.units.quantities import ScalarQuantity, VectorQuantity
-from amuse.units import units
+from amuse.units import units, constants
 
 from deps import pbar
 
@@ -46,6 +46,7 @@ __all__ = [
     'get_particle_in_set',
     'get_particles_from_dir',
     'get_time_jd',
+    'get_vzlk_timescale',
     'handle_exist_mkdir',
     'print_cyan',
     'print_green',
@@ -337,8 +338,24 @@ def get_time_jd(delta_jd: ScalarQuantity):
     return get_abs_jd(delta_jd)
 
 
-def get_vzlk_timescale():
-    ...
+def get_vzlk_timescale(
+    a: ScalarQuantity,
+    a2: ScalarQuantity = 3.56e6 | units.km,
+    M: ScalarQuantity = 1.81e21 | units.kg,
+    m2: ScalarQuantity = 5.683e26 | units.kg,
+    e2: float = 0.0
+) -> ScalarQuantity:
+    '''
+    M = mass of primary body (Iapetus)
+    m_2 = mass of the external perturber (saturn)
+    a = semi major of inner orbit
+    a_2 = semi major of outer orbit
+    e_2 = eccentricity of outer orbit
+    '''
+    G = constants.G
+    timescale = (2 * np.pi * (G * M).sqrt() / (G * m2)* a2**3 / (a**3).sqrt()* (1 - e2**2)**1.5)
+
+    return timescale.in_(units.yr)
 
 
 def handle_exist_mkdir(
